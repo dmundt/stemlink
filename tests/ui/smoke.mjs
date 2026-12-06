@@ -90,6 +90,7 @@ export async function exerciseWorkbench(page, within) {
   const notesLabel = page.getByText('notes', { exact: true });
   const notesVault = rows.filter({ has: notesLabel });
   const rootVault = rows.filter({ hasNot: notesLabel });
+  const vaultHeader = page.locator('.pane-header').filter({ hasText: 'Vaults' }).first();
   const vaultActions = page.getByRole('toolbar', { name: 'Vaults actions' });
   const overflow = vaultActions.getByRole('button', { name: /More Actions/ });
   const firstVault = (name) =>
@@ -105,6 +106,7 @@ export async function exerciseWorkbench(page, within) {
   await sortDescription('Discovery Time');
   await within(notesVault.click({ timeout: 10_000 }), 15_000, 'Selecting the notes vault');
   await notesVault.and(page.locator('[aria-selected="true"]')).waitFor({ timeout: 10_000 });
+  await vaultHeader.hover();
   const actionIcons = await vaultActions.evaluate((toolbar) =>
     [...toolbar.querySelectorAll('.action-label')].map((action) => ({
       label: action.getAttribute('aria-label'),
@@ -128,9 +130,8 @@ export async function exerciseWorkbench(page, within) {
     ['Path', /^workspace/],
     ['Discovery Time', /^workspace/],
   ]) {
-    await within(overflow.press('Enter'), 15_000, 'Opening the Vaults sort menu');
+    await within(overflow.click(), 15_000, 'Opening the Vaults sort menu');
     const option = menuOption(`Sort by ${next}`);
-    await option.waitFor({ timeout: 10_000 });
     const focusedOption = option.and(page.locator(':focus'));
     const menuItemCount = await page.getByRole('menuitem').count();
     for (let step = 0; step < menuItemCount && !(await focusedOption.count()); step++)
