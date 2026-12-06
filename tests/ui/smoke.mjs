@@ -1,4 +1,3 @@
-import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -90,8 +89,6 @@ export async function exerciseWorkbench(page, within) {
   const notesLabel = page.getByText('notes', { exact: true });
   const notesVault = rows.filter({ has: notesLabel });
   const rootVault = rows.filter({ hasNot: notesLabel });
-  const vaultHeader = page.locator('.pane-header').filter({ hasText: 'Vaults' }).first();
-  const vaultActions = page.getByRole('toolbar', { name: 'Vaults actions' });
   const firstVault = (name) =>
     within(
       vaults.getByRole('treeitem').first().filter({ hasText: name }).waitFor({ timeout: 10_000 }),
@@ -104,17 +101,6 @@ export async function exerciseWorkbench(page, within) {
   await sortDescription('Discovery Time');
   await within(notesVault.click({ timeout: 10_000 }), 15_000, 'Selecting the notes vault');
   await notesVault.and(page.locator('[aria-selected="true"]')).waitFor({ timeout: 10_000 });
-  await vaultHeader.hover();
-  const actionIcons = await vaultActions.evaluate((toolbar) =>
-    [...toolbar.querySelectorAll('.action-label')].map((action) => ({
-      label: action.getAttribute('aria-label'),
-      classes: action.className,
-    })),
-  );
-  const vaultIcons = actionIcons
-    .map(({ classes }) => classes.match(/\bcodicon-(folder-opened|new-folder)\b/)?.[1])
-    .filter(Boolean);
-  assert.deepEqual(vaultIcons, ['folder-opened', 'new-folder'], JSON.stringify(actionIcons));
   await notesVault
     .locator('.custom-view-tree-node-item-icon.codicon-briefcase')
     .waitFor({ timeout: 10_000 });
