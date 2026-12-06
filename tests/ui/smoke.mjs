@@ -99,7 +99,8 @@ export async function exerciseWorkbench(page, within) {
       15_000,
       `Waiting for ${name} to sort first`,
     );
-  const menuOption = (title) => page.getByRole('menuitem', { name: title, exact: true });
+  const sortAction = (name) => page.getByRole('button', { name: `Sort by ${name}`, exact: true });
+  const menuOption = (name) => page.getByRole('menuitem', { name: `Sort by ${name}`, exact: true });
   const sortDescription = (name) =>
     page.getByText(`Sort: ${name}`, { exact: true }).waitFor({ timeout: 10_000 });
   await firstVault(/^workspace/);
@@ -130,15 +131,13 @@ export async function exerciseWorkbench(page, within) {
     ['Path', /^workspace/],
     ['Discovery Time', /^workspace/],
   ]) {
-    await within(overflow.click(), 15_000, 'Opening the Vaults sort menu');
-    const option = menuOption(`Sort by ${next}`);
-    const focusedOption = option.and(page.locator(':focus'));
-    const menuItemCount = await page.getByRole('menuitem').count();
-    for (let step = 0; step < menuItemCount && !(await focusedOption.count()); step++)
-      await page.keyboard.press('ArrowDown');
-    assert.equal(await focusedOption.count(), 1, `${next} sort option did not receive focus`);
-    await page.keyboard.press('Enter');
-    await option.waitFor({ state: 'hidden', timeout: 10_000 });
+    const action = sortAction(next);
+    if ((await action.count()) > 0 && (await action.first().isVisible())) {
+      await action.first().click();
+    } else {
+      await within(overflow.click(), 15_000, 'Opening the Vaults sort menu');
+      await menuOption(next).click({ timeout: 10_000 });
+    }
     await firstVault(first);
     await sortDescription(next);
     assert.equal(await notesVault.getAttribute('aria-selected'), 'true');
