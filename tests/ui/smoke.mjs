@@ -132,7 +132,8 @@ export async function exerciseWorkbench(page, within) {
     const option = menuOption(`Sort by ${next}`);
     await option.waitFor({ timeout: 10_000 });
     const focusedOption = option.and(page.locator(':focus'));
-    for (let step = 0; step < 3 && !(await focusedOption.count()); step++)
+    const menuItemCount = await page.getByRole('menuitem').count();
+    for (let step = 0; step < menuItemCount && !(await focusedOption.count()); step++)
       await page.keyboard.press('ArrowDown');
     assert.equal(await focusedOption.count(), 1, `${next} sort option did not receive focus`);
     await page.keyboard.press('Enter');
