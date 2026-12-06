@@ -12,7 +12,7 @@ The [manifest](../package.json) contributes these user-facing commands:
 | `stemlink.checkReferences` | Refresh the selected vault and report findings in Problems.             |
 | `stemlink.refresh`         | Refresh the selected vault index, tree, and enabled generated routers.  |
 
-`stemlink.selectVault` and `stemlink.openAt` are internal tree commands. Command failures are reported through native error notifications. Cancellation of a prompt stops its operation.
+`stemlink.selectVault`, `stemlink.closeVault`, `stemlink.closeOtherVaults`, and `stemlink.openAt` are internal tree commands. The Vaults view menu also offers **Sort by Discovery Time** (default), **Sort by Name**, and **Sort by Path**; selection persists per workspace. Close actions hide targeted vaults for the current extension session without changing workspace folders or files; **Open vault** can reopen them. Command failures are reported through native error notifications. Cancellation of a prompt stops its operation.
 
 ## Language providers
 

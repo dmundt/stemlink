@@ -45,3 +45,5 @@ Read this setting from the capture's vault. It controls promotion only; explicit
 - Reuse existing promotion, metadata, filename, and refresh helpers. Do not introduce a custom menu, webview, action framework, or separate state store.
 - Require Workspace Trust for mutations and preview. Respect unsaved editor changes; never silently discard them.
 - Refresh affected views and indexes after success. Report failures through existing error handling; do not add routine success notifications.
+
+[[202611161447-actions-on-permanent-notes]]

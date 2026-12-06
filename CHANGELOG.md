@@ -2,8 +2,16 @@
 
 ## Unreleased
 
+- Add per-workspace Permanent note display modes and a metadata tooltip. Filename display remains the default.
 - Add a read-only Copilot tool for exact note backlinks and outbound wiki links in trusted workspaces.
 - Require VS Code 1.95 or newer for the stable Language Model Tool API.
+- Use VS Code's built-in briefcase and note icons in Stemlink views. Native row highlighting identifies the selected vault.
+- Add **Close Vault** and **Close Other Vaults** context actions. Closed vaults stay hidden for the current extension session and can be reopened through **Open vault**.
+- Add per-workspace Vaults menu sorting by discovery time (default), name, or path; remove **Settings** from the Vaults view menu.
+- Show the active sort in Vaults, Fleeting, and Permanent headers. Add separate, per-workspace filename, title, and filename date sorting to Fleeting and Permanent.
+- Use short parent-folder labels beside vault names and in section headers. Group References by inbox and permanent folder under Inbound and Outbound, with one sort choice for the whole view.
+- Show vault labels before sort modes and place Open vault before Create vault in the toolbar.
+- Navigate wiki links between inbox and permanent notes. Preserve linkable capture filenames on promotion when available, and warn before discarding a capture with incoming links.
 
 ## 0.2.0 - 2026-11-18
 

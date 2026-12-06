@@ -21,14 +21,25 @@ Start here to find decisions relevant to a change. Read the linked ADRs for cont
 - [027: Templates folder mapping](adr-027-templates-folder-mapping.md) — optional portable template location and version 1 compatibility.
 - [029: Default vault layout](adr-029-default-vault-layout.md) — `notes/` containing `templates/`, `inbox/`, and `permanent/`; existing vault compatibility and configurable alternatives.
 - [030: Configurable folder settings](adr-030-configurable-folder-settings.md) — all four folder settings, configured creation defaults, and template mapping conflict resolution.
-- [031: Native vault selection](adr-031-native-vault-selection.md) — persistent row selection without checkmarks or Selected text, restoring the last available vault or selecting the first.
+- [031: Native vault selection](adr-031-native-vault-selection.md) — persistent row selection without checkmarks or Selected text; active icon superseded in part by ADR 075.
 - [032: Vault UI terminology](adr-032-vault-ui-terminology.md) — consistent Vault and Notes labels without changing command identifiers.
 - [033: Configurable count display](adr-033-configurable-count-display.md) — optional sidebar counts, shown by default.
-- [035: Vault count badge](adr-035-vault-count-badge.md) — native Activity Bar badge for discovered vaults.
-- [036: Settings action](adr-036-settings-action.md) — open extension settings from the Vaults view.
+- [035: Vault count badge](adr-035-vault-count-badge.md) — native Activity Bar badge; count semantics superseded in part by ADR 075.
+- [036: Settings action](adr-036-settings-action.md) — open extension settings; Vaults overflow placement superseded by ADR 076.
 - [037: File-description routers](adr-037-file-description-routers.md) — local filename mappings and generated router refreshes.
 - [044: Fleeting router titles](adr-044-fleeting-router-titles.md) — body-derived inbox titles with bounded length.
-- [038: Vault row icon](adr-038-vault-row-icon.md) — native archive icon for each vault.
+- [038: Vault row icon](adr-038-vault-row-icon.md) — superseded by ADR 075.
+- [075: Ordered and closable vault rows](adr-075-vault-order-and-close-actions.md) — session-only close actions, badge, and flat tree layout; fixed sort and icons superseded by ADRs 076 and 077.
+- [076: Vault menu sorting](adr-076-vault-menu-sorting.md) — per-workspace sort modes and removal of Settings from the Vaults overflow menu; indicator superseded by ADR 078.
+- [077: Vault folder icons](adr-077-vault-folder-icons.md) — superseded by ADR 080.
+- [078: Plain Vaults sort menu](adr-078-plain-vault-sort-menu.md) — show direct sort commands without checkmarks.
+- [079: View sort modes](adr-079-view-sort-modes.md) — header sort indicators and independent Fleeting and Permanent sort choices.
+- [080: Vault and note icons](adr-080-vault-and-note-icons.md) — superseded by ADRs 081 and 082.
+- [081: Native note and vault icons](adr-081-native-note-and-vault-icons.md) — built-in VS Code icons; selected-vault overlay superseded by ADR 082.
+- [082: Native vault selection icon](adr-082-native-vault-selection-icon.md) — use the same built-in briefcase on every vault row.
+- [083: Vault folder labels and reference groups](adr-083-vault-labels-and-reference-groups.md) — short parent labels and a shared sort across References groups; editor link scope superseded by ADR 084.
+- [084: Two-way inbox and permanent links](adr-084-two-way-note-links.md) — shared editor lookup and stable capture stems on promotion.
+- [085: Permanent note display](adr-085-permanent-note-display.md) — workspace display modes and lazy metadata tooltips.
 - [040: Configured view headings](adr-040-configured-view-headings.md) — selected-vault folder names for capture and note views.
 - [041: Grouped vault folder settings](adr-041-grouped-vault-folder-settings.md) — root, inbox, notes, and templates settings category.
 - [045: AI Context settings](adr-045-ai-context-settings.md) — separate display preferences from local AI context controls.

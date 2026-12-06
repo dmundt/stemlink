@@ -255,6 +255,96 @@
         "category": "Stemlink"
       },
       {
+        "command": "stemlink.closeVault",
+        "title": "Close Vault",
+        "category": "Stemlink"
+      },
+      {
+        "command": "stemlink.closeOtherVaults",
+        "title": "Close Other Vaults",
+        "category": "Stemlink"
+      },
+      {
+        "command": "stemlink.sortVaultsByDiscoveryTime",
+        "title": "Sort by Discovery Time",
+        "category": "Stemlink"
+      },
+      {
+        "command": "stemlink.sortVaultsByName",
+        "title": "Sort by Name",
+        "category": "Stemlink"
+      },
+      {
+        "command": "stemlink.sortVaultsByPath",
+        "title": "Sort by Path",
+        "category": "Stemlink"
+      },
+      {
+        "command": "stemlink.fleeting.sortByFilename",
+        "title": "Sort by Filename",
+        "category": "Stemlink"
+      },
+      {
+        "command": "stemlink.fleeting.sortByTitle",
+        "title": "Sort by Title",
+        "category": "Stemlink"
+      },
+      {
+        "command": "stemlink.fleeting.sortByNewest",
+        "title": "Sort Newest First",
+        "category": "Stemlink"
+      },
+      {
+        "command": "stemlink.fleeting.sortByOldest",
+        "title": "Sort Oldest First",
+        "category": "Stemlink"
+      },
+      {
+        "command": "stemlink.notes.sortByFilename",
+        "title": "Sort by Filename",
+        "category": "Stemlink"
+      },
+      {
+        "command": "stemlink.notes.sortByTitle",
+        "title": "Sort by Title",
+        "category": "Stemlink"
+      },
+      {
+        "command": "stemlink.notes.sortByNewest",
+        "title": "Sort Newest First",
+        "category": "Stemlink"
+      },
+      {
+        "command": "stemlink.notes.sortByOldest",
+        "title": "Sort Oldest First",
+        "category": "Stemlink"
+      },
+      {
+        "command": "stemlink.notes.selectDisplayMode",
+        "title": "Choose note display…",
+        "category": "Stemlink"
+      },
+      {
+        "command": "stemlink.references.sortByFilename",
+        "title": "Sort by Filename",
+        "category": "Stemlink"
+      },
+      {
+        "command": "stemlink.references.sortByTitle",
+        "title": "Sort by Title",
+        "category": "Stemlink"
+      },
+      {
+        "command": "stemlink.references.sortByNewest",
+        "title": "Sort Newest First",
+        "category": "Stemlink"
+      },
+      {
+        "command": "stemlink.references.sortByOldest",
+        "title": "Sort Oldest First",
+        "category": "Stemlink"
+      },
+      {
         "command": "stemlink.refresh",
         "title": "Refresh",
         "category": "Stemlink",
@@ -337,14 +427,94 @@
           "group": "filter@2"
         },
         {
-          "command": "stemlink.createVault",
+          "command": "stemlink.openVault",
           "when": "view == stemlink.vaults",
           "group": "navigation@1"
         },
         {
-          "command": "stemlink.openVault",
+          "command": "stemlink.createVault",
           "when": "view == stemlink.vaults",
           "group": "navigation@2"
+        },
+        {
+          "command": "stemlink.sortVaultsByDiscoveryTime",
+          "when": "view == stemlink.vaults",
+          "group": "sorting@1"
+        },
+        {
+          "command": "stemlink.sortVaultsByName",
+          "when": "view == stemlink.vaults",
+          "group": "sorting@2"
+        },
+        {
+          "command": "stemlink.sortVaultsByPath",
+          "when": "view == stemlink.vaults",
+          "group": "sorting@3"
+        },
+        {
+          "command": "stemlink.fleeting.sortByFilename",
+          "when": "view == stemlink.fleeting",
+          "group": "sorting@1"
+        },
+        {
+          "command": "stemlink.fleeting.sortByTitle",
+          "when": "view == stemlink.fleeting",
+          "group": "sorting@2"
+        },
+        {
+          "command": "stemlink.fleeting.sortByNewest",
+          "when": "view == stemlink.fleeting",
+          "group": "sorting@3"
+        },
+        {
+          "command": "stemlink.fleeting.sortByOldest",
+          "when": "view == stemlink.fleeting",
+          "group": "sorting@4"
+        },
+        {
+          "command": "stemlink.notes.sortByFilename",
+          "when": "view == stemlink.notes",
+          "group": "sorting@1"
+        },
+        {
+          "command": "stemlink.notes.sortByTitle",
+          "when": "view == stemlink.notes",
+          "group": "sorting@2"
+        },
+        {
+          "command": "stemlink.notes.sortByNewest",
+          "when": "view == stemlink.notes",
+          "group": "sorting@3"
+        },
+        {
+          "command": "stemlink.notes.sortByOldest",
+          "when": "view == stemlink.notes",
+          "group": "sorting@4"
+        },
+        {
+          "command": "stemlink.notes.selectDisplayMode",
+          "when": "view == stemlink.notes",
+          "group": "display@1"
+        },
+        {
+          "command": "stemlink.references.sortByFilename",
+          "when": "view == stemlink.references",
+          "group": "sorting@1"
+        },
+        {
+          "command": "stemlink.references.sortByTitle",
+          "when": "view == stemlink.references",
+          "group": "sorting@2"
+        },
+        {
+          "command": "stemlink.references.sortByNewest",
+          "when": "view == stemlink.references",
+          "group": "sorting@3"
+        },
+        {
+          "command": "stemlink.references.sortByOldest",
+          "when": "view == stemlink.references",
+          "group": "sorting@4"
         },
         {
           "command": "stemlink.addFleetingNote",
@@ -360,11 +530,6 @@
           "command": "stemlink.refresh",
           "when": "view == stemlink.vaults",
           "group": "navigation@3"
-        },
-        {
-          "command": "stemlink.openSettings",
-          "when": "view == stemlink.vaults",
-          "group": "settings@1"
         }
       ],
       "commandPalette": [
@@ -403,9 +568,91 @@
         {
           "command": "stemlink.editNoteMetadata",
           "when": "false"
+        },
+        {
+          "command": "stemlink.closeVault",
+          "when": "false"
+        },
+        {
+          "command": "stemlink.closeOtherVaults",
+          "when": "false"
+        },
+        {
+          "command": "stemlink.sortVaultsByDiscoveryTime",
+          "when": "false"
+        },
+        {
+          "command": "stemlink.sortVaultsByName",
+          "when": "false"
+        },
+        {
+          "command": "stemlink.sortVaultsByPath",
+          "when": "false"
+        },
+        {
+          "command": "stemlink.fleeting.sortByFilename",
+          "when": "false"
+        },
+        {
+          "command": "stemlink.fleeting.sortByTitle",
+          "when": "false"
+        },
+        {
+          "command": "stemlink.fleeting.sortByNewest",
+          "when": "false"
+        },
+        {
+          "command": "stemlink.fleeting.sortByOldest",
+          "when": "false"
+        },
+        {
+          "command": "stemlink.notes.sortByFilename",
+          "when": "false"
+        },
+        {
+          "command": "stemlink.notes.sortByTitle",
+          "when": "false"
+        },
+        {
+          "command": "stemlink.notes.sortByNewest",
+          "when": "false"
+        },
+        {
+          "command": "stemlink.notes.sortByOldest",
+          "when": "false"
+        },
+        {
+          "command": "stemlink.notes.selectDisplayMode",
+          "when": "false"
+        },
+        {
+          "command": "stemlink.references.sortByFilename",
+          "when": "false"
+        },
+        {
+          "command": "stemlink.references.sortByTitle",
+          "when": "false"
+        },
+        {
+          "command": "stemlink.references.sortByNewest",
+          "when": "false"
+        },
+        {
+          "command": "stemlink.references.sortByOldest",
+          "when": "false"
         }
       ],
       "view/item/context": [
+        {
+          "command": "stemlink.closeVault",
+          "when": "view == stemlink.vaults && viewItem == stemlink.vault",
+          "group": "9_close@1"
+        },
+        {
+          "command": "stemlink.closeOtherVaults",
+          "when": "view == stemlink.vaults && viewItem == stemlink.vault && stemlink.multipleVaults",
+          "group": "9_close@2"
+        },
         {
           "command": "stemlink.newFleetingNote",
           "when": "view == stemlink.vaults && viewItem == stemlink.vault",

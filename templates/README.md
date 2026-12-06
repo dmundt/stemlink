@@ -192,6 +192,8 @@ Vaults starts with a small relative allocation in new sidebar layouts. Drag its 
 
 Right-click a permanent note in the Notes tree for **Edit metadata…**. Metadata editing preserves its filename, body, and unrelated YAML and requires Workspace Trust. Stemlink does not offer deletion of permanent notes; keep them as stable reference targets. Native VS Code file operations remain available outside Stemlink.
 
+Choose **Choose note display…** in the Notes view menu to show filenames, titles, titles with filename dates, or titles with tags. The workspace preference is independent of sorting; filename remains the default. Missing titles fall back to filenames. Filename dates are local clock values, not verified creation dates; invalid dates are omitted. Hover for the available title, description, tags, **Date** from the filename, and filename.
+
 Choose **Filter by tags…** in the Notes view menu for a native multi-select picker with alphabetical tags and full-vault note counts. Search preserves checked tags. Enter applies; Escape keeps the previous selection. Notes matching any selected tag are shown; no selection shows all notes. Active tags appear beside the view heading, whose count reflects matching notes. **Clear tag filter** appears only while filtering.
 
 Filters are per vault and session-only. Tag matching trims whitespace and ignores case without editing metadata. Unsaved note edits update results and counts; duplicate tags count once per note. Missing selected tags remain selectable with count 0. Invalid YAML or tag lists are reported, excluded from tag matches, and remain visible unfiltered. Filtering requires no Workspace Trust and does not change note opening or audit diagnostics.
