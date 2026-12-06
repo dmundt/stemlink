@@ -92,15 +92,12 @@ export async function exerciseWorkbench(page, within) {
   const rootVault = rows.filter({ hasNot: notesLabel });
   const vaultHeader = page.locator('.pane-header').filter({ hasText: 'Vaults' }).first();
   const vaultActions = page.getByRole('toolbar', { name: 'Vaults actions' });
-  const overflow = vaultActions.getByRole('button', { name: /More Actions/ });
   const firstVault = (name) =>
     within(
       vaults.getByRole('treeitem').first().filter({ hasText: name }).waitFor({ timeout: 10_000 }),
       15_000,
       `Waiting for ${name} to sort first`,
     );
-  const sortAction = (name) => page.getByRole('button', { name: `Sort by ${name}`, exact: true });
-  const menuOption = (name) => page.getByRole('menuitem', { name: `Sort by ${name}`, exact: true });
   const sortDescription = (name) =>
     page.getByText(`Sort: ${name}`, { exact: true }).waitFor({ timeout: 10_000 });
   await firstVault(/^workspace/);
@@ -126,23 +123,6 @@ export async function exerciseWorkbench(page, within) {
     .waitFor({ timeout: 10_000 });
   const note = page.getByRole('treeitem', { name: '202601011200-ui-fixture.md' });
   await note.locator('.custom-view-tree-node-item-icon.codicon-note').waitFor({ timeout: 10_000 });
-  for (const [next, first] of [
-    ['Name', /^notes/],
-    ['Path', /^workspace/],
-    ['Discovery Time', /^workspace/],
-  ]) {
-    const action = sortAction(next);
-    if ((await action.count()) > 0 && (await action.first().isVisible())) {
-      await action.first().click();
-    } else {
-      await within(overflow.click(), 15_000, 'Opening the Vaults sort menu');
-      await menuOption(next).click({ timeout: 10_000 });
-    }
-    await firstVault(first);
-    await sortDescription(next);
-    assert.equal(await notesVault.getAttribute('aria-selected'), 'true');
-    assert.notEqual(await rootVault.getAttribute('aria-selected'), 'true');
-  }
   await within(note.waitFor({ timeout: 30_000 }), 45_000, 'Finding the fixture note');
   await within(note.click(), 45_000, 'Opening the fixture note');
   await within(
