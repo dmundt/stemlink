@@ -1,8 +1,10 @@
 ---
-status: Superseded in part by ADR 069
+status: Superseded in part by ADR 069 and ADR 075
 ---
 
 # ADR 051: Vault context actions
+
+[ADR 075](adr-075-vault-order-and-close-actions.md) adds vault-close actions alongside these note creation and validation actions.
 
 ## Context
 

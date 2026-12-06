@@ -22,7 +22,13 @@ Requires desktop VS Code 1.95 or newer.
 2. Run **Stemlink: Create vault**. Accept `notes/` containing `templates/`, `inbox/`, and `permanent/`, or choose your own names.
 3. Stemlink restores the last available vault or selects the first listed vault. Choose another under **Vaults** when needed. Use **New fleeting note** or **New permanent note**; right-click an inbox capture for **Promote to permanent note…**.
 
-The Activity Bar badge shows the number of discovered vaults in the workspace; it is hidden when there are none. It remains visible when `stemlink.showCounts` hides view counts.
+The Activity Bar badge shows the number of open vaults; it is hidden when there are none. It remains visible when `stemlink.showCounts` hides view counts.
+
+Use the **Vaults** view menu to choose **Sort by Discovery Time** (default), **Sort by Name**, or **Sort by Path**. Your choice persists per workspace.
+
+The Fleeting and Permanent view menus offer **Sort by Filename** (default), **Sort by Title**, **Sort Newest First**, and **Sort Oldest First**. Date sorting uses note filename timestamps and lists undated notes last. Title sorting uses the YAML title, then the first body line for fleeting notes or the filename for permanent notes when no title is available. Each view shows its current sort in its header and saves its own choice per workspace.
+
+In the Permanent view, **Choose note display…** selects Filename (default), Title, Title + date, or Title + tags. This workspace preference does not change sorting or filenames. Missing titles fall back to filenames; invalid or missing filename dates are omitted. Filename dates are local clock values in the filename, not verified creation dates. Hover over a note for its available title, description, tags, **Date** from the filename, and filename; Stemlink reads the hovered note on demand.
 
 Vaults requests a small share of space in new sidebar layouts. Drag the divider below it to resize; overflowing vaults use the native scrollbar. VS Code preserves saved view sizes. Automatic sizing to exactly 1–8 vault rows is not available through the supported extension API.
 
@@ -32,11 +38,11 @@ Refresh rediscovers vaults and retries the selected vault's note index and faile
 
 Marker errors offer **Open configuration**; invalid folder settings offer **Settings**. Healthy vaults remain available when another configuration fails. If discovery leaves no vaults, Vaults shows recovery guidance rather than first-run setup. Display, capture, and instruction preferences do not rediscover vaults.
 
-Right-click a vault under **Vaults** for **New fleeting note**, **New permanent note**, or **Validate vault**. All use that vault without changing the selection. Fleeting-note creation uses its template and headline preference; permanent-note creation asks for title and optional tags. Both open the new file and require Workspace Trust. A separator groups creation apart from validation. Validation checks permanent notes, including unsaved content, and offers **Show Problems**. Successful validation replaces previous Stemlink validation results across vaults; failure preserves them. Validation does not change files.
+Right-click a vault under **Vaults** for **New fleeting note**, **New permanent note**, **Validate vault**, **Close Vault**, or **Close Other Vaults**. Close actions hide vaults until the extension restarts; they do not change workspace folders or vault files. **Open vault** reopens a closed vault. Creation and validation use the clicked vault without changing the selection. Fleeting-note creation uses its template and headline preference; permanent-note creation asks for title and optional tags. Both open the new file and require Workspace Trust. A separator groups creation apart from validation. Validation checks permanent notes, including unsaved content, and offers **Show Problems**. Successful validation replaces previous Stemlink validation results across vaults; failure preserves them. Validation does not change files.
 
 The default root holds the collection; `inbox/` holds captures, `permanent/` holds permanent notes, and `templates/` holds editable examples. The bundled manual lists alternatives: `zk/inbox/notes`, `Stemlink vault/Fleeting/Permanent`, `vault/capture/notes`, and `vault/inbox/permanent`. Use Open vault or settings for these layouts; Stemlink does not infer a layout from its folder names.
 
-Capture and permanent-note view headings use the selected vault's folder names, preserving their spelling and case. View descriptions identify the selected vault, disambiguating duplicate names by workspace. Switching vaults updates these headings; counts follow `stemlink.showCounts`. Without a selected vault, the headings remain Fleeting and Notes.
+Capture and permanent-note view headings use the configured folder names. Vault rows and the selected vault's section headers share a short parent-folder label. When vault names and parent folders match, the label includes more path segments to distinguish them. Switching vaults updates the headings; counts follow `stemlink.showCounts`. Without a selected vault, the headings remain Fleeting and Notes.
 
 Vault creation copies the bundled manual to the vault root and personalizes its folder summary with your chosen names. Editable Markdown examples go into the mapped templates folder (`templates/` by default). `INDEX.md` routers and accepted `AGENTS.md` instructions also include configured folder names; existing files are preserved. The root router links to folder routers; each folder router maps local Markdown filenames to YAML `description`, falling back to `title`. Missing metadata is labeled explicitly. Routers help choose files to read, not replace reading them; Stemlink's in-memory note/reference index is authoritative for live state. Stemlink updates only generated sections on discovery, observed filesystem changes, edits (including unsaved metadata), and **Refresh**. Promotion preserves the capture's content; rewrite it as needed.
 
@@ -72,7 +78,7 @@ Choosing **Skip** for optional agent instructions suppresses another offer for t
 
 ## Extension settings
 
-Use **Settings** in the **Vaults** view menu or **Stemlink: Settings** to open Stemlink settings.
+Run **Stemlink: Settings** from the Command Palette to open Stemlink settings.
 
 Settings are resource-scoped and apply to the workspace folder containing each vault. Defaults:
 
@@ -118,7 +124,7 @@ Existing vaults can be recognized by a `.stemlink.json` file in the workspace ro
 { "version": 1, "inbox": "inbox", "notes": "permanent", "templates": "templates" }
 ```
 
-Folder names are relative to the file. Optional `templates` defaults to `templates`; set it to another distinct child folder such as `examples` to use your own template location. Existing markers need no migration and are not rewritten. Vaults in all workspace folders appear in the tree. Native row highlighting shows the selected vault without a checkmark or Selected label. Selection stays fixed across editor changes and refreshes; if that vault disappears, Stemlink selects the first remaining vault. Existing settings continue to work without a marker. If settings conflict with a marker for the same vault, choose its configuration.
+Folder names are relative to the file. Optional `templates` defaults to `templates`; set it to another distinct child folder such as `examples` to use your own template location. Existing markers need no migration and are not rewritten. **Sort by Name** breaks ties by workspace-folder name, then oldest creation date. All vault rows use the built-in briefcase icon; native highlighting identifies the selected vault. Note rows use the built-in note icon without changing the Explorer's Markdown icons. Selection stays fixed across editor changes, refreshes, and sort changes; if that vault disappears or closes, Stemlink selects the first remaining vault. Closed vaults stay hidden until **Open vault** reopens them or the extension restarts. Existing settings continue to work without a marker. If settings conflict with a marker for the same vault, choose its configuration.
 
 An unset `stemlink.templates` retains the marker's template mapping. An explicit template setting participates in the configuration chooser when it conflicts with the marker. Choosing settings changes the effective paths without rewriting either configuration. Changing names never moves existing files.
 
@@ -139,9 +145,12 @@ tags: [stemlink-vault]
 Related: [[202411130915-ids-as-timestamps]]
 ```
 
-- Click a link or press **F12** to navigate; type `[[` for completion.
+- Click a link or press **F12** to navigate between fleeting and permanent notes in the same vault. Type `[[` for completion; fleeting targets are marked **Inbox**. Permanent notes take precedence when both folders contain the same stem.
 - In VS Code's built-in Markdown preview, existing `[[stem]]` targets render as clickable links without changing source text. Workspace Trust is required. Code, escaped references, and existing Markdown links stay unchanged; missing or invalid targets remain literal.
-- Use **Shift+F12** or **References > Inbound** for backlinks. Inbound rows include the source line and an excerpt. **Outbound** shows links from the active note in the selected vault; missing links open their source location. Counts are link occurrences.
+- Use **Shift+F12** for backlinks from both folders, or **References > Inbound** when a permanent note is active. Inbound rows include the source line and an excerpt. **Outbound** shows links from the active permanent note; missing links open their source location. Both branches group resolved entries by folder. One workspace-saved References sort applies across the tree: filename (default), title, newest first, or oldest first. Counts are link occurrences.
+
+Promotion preserves a linkable capture filename if it is available in Permanent. If the filename is taken, promotion generates a new name and leaves links to the existing permanent note unchanged. Deleting a capture warns if incoming links would break. **Validate vault** and Copilot link lookup still use the permanent-note index.
+
 - Run **Validate vault** to find broken links and other note issues in the Problems panel. Files starting with `_` are excluded from the check.
 
 Keep permanent filenames stable: renaming can break links. Stemlink warns about renames reported by VS Code, but cannot prevent all renames.

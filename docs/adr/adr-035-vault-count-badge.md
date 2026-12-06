@@ -1,8 +1,10 @@
 ---
-status: Accepted
+status: Superseded in part by ADR 075
 ---
 
 # ADR 035: Vault count badge
+
+[ADR 075](adr-075-vault-order-and-close-actions.md) changes the badge count to open vaults, excluding session-closed vaults.
 
 ## Context
 

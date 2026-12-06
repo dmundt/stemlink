@@ -1,8 +1,10 @@
 ---
-status: Superseded in part by ADR 060
+status: Superseded in part by ADR 060 and ADR 076
 ---
 
 # ADR 036: Settings action
+
+[ADR 076](adr-076-vault-menu-sorting.md) removes Settings from the Vaults view menu while retaining its Command Palette action.
 
 ## Context
 

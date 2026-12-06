@@ -13,13 +13,24 @@ import {
   promoteNote,
   renderVaultReadme,
   slug,
+  stemPattern,
   timestamp,
 } from '../core/documents';
 import { readVaultMarker, resolveVaultPaths, samePaths } from './discovery';
 import { VaultRouterIndexes } from './router';
 import { extendMarkdownPreview, MarkdownParser } from './preview';
 import { NoteLinksTool, noteLinksToolName } from './noteLinksTool';
-import { Item, VaultSection, VaultTree, VaultTreeSection } from './tree';
+import {
+  Item,
+  VaultSection,
+  VaultTree,
+  VaultTreeSection,
+  noteDisplayLabels,
+  noteSortLabels,
+  type NoteDisplayMode,
+  type NoteSortMode,
+  type VaultSortMode,
+} from './tree';
 import {
   Vault,
   VaultPaths,
@@ -34,9 +45,11 @@ export async function activate(
   context: vscode.ExtensionContext,
 ): Promise<{ extendMarkdownIt(markdown: MarkdownParser): MarkdownParser }> {
   const vaults = new Map<string, Vault>();
+  const closedVaultRoots = new Set<string>();
   const diagnostics = vscode.languages.createDiagnosticCollection('Stemlink');
   const background = new Map<Vault, Promise<void>>();
   const selectionKey = 'stemlink.selectedVault';
+  const sortModeKey = 'stemlink.vaultSortMode';
   const pendingOpenKey = 'stemlink.pendingOpenVault';
   let selectedVault: Vault | undefined;
   let configuring = false;
@@ -106,23 +119,26 @@ export async function activate(
       previewVaults.add(vault);
       context.subscriptions.push(vault.changed.event(refreshPreview));
     }
-    if (!vault.namesReady) {
+    if (!vault.namesReady || (!vault.target(stem) && !tree.cachedInboxTargets(vault))) {
       if (!previewNames.has(vault)) {
         previewNames.add(vault);
-        void vault.ensureNames().then(
-          () => {
-            previewNames.delete(vault);
-            refreshPreview();
-          },
-          (error: unknown) => {
-            previewNames.delete(vault);
-            reportError(error);
-          },
-        );
+        void vault
+          .ensureNames()
+          .then(() => (!vault.target(stem) ? tree.inboxTargets(vault) : undefined))
+          .then(
+            () => {
+              previewNames.delete(vault);
+              refreshPreview();
+            },
+            (error: unknown) => {
+              previewNames.delete(vault);
+              reportError(error);
+            },
+          );
       }
       return undefined;
     }
-    const target = vault.target(stem)?.uri;
+    const target = tree.linkTarget(vault, stem)?.target.uri;
     if (!target || target.scheme !== source.scheme || target.authority !== source.authority)
       return undefined;
     const relative =
@@ -136,6 +152,24 @@ export async function activate(
     allVaults,
     vscode.languages.createDiagnosticCollection('Stemlink tags'),
   );
+  context.subscriptions.push(tree.onDidChangeInboxTargets(refreshPreview));
+  const savedSortMode = context.workspaceState.get<unknown>(sortModeKey);
+  let sortMode: VaultSortMode =
+    savedSortMode === 'name' || savedSortMode === 'path' ? savedSortMode : 'discovery';
+  tree.setSortMode(sortMode);
+  const noteSortSections = [
+    ['Fleeting', 'fleeting'],
+    ['Notes', 'notes'],
+    ['References', 'references'],
+  ] as const;
+  for (const [section, id] of noteSortSections) {
+    const saved = context.workspaceState.get<unknown>(`stemlink.${id}.sortMode`);
+    if (saved === 'title' || saved === 'newest' || saved === 'oldest')
+      tree.setNoteSortMode(section, saved);
+  }
+  const savedDisplay = context.workspaceState.get<unknown>('stemlink.notes.displayMode');
+  if (savedDisplay === 'title' || savedDisplay === 'date' || savedDisplay === 'tags')
+    tree.setNoteDisplayMode(savedDisplay);
   const routerIndexes = new VaultRouterIndexes();
   const agentInstructions = new VaultAgentInstructions(context.extensionUri);
   const routerIndexesEnabled = (paths: VaultPaths): boolean =>
@@ -165,12 +199,21 @@ export async function activate(
   let hasTagFilter: boolean | undefined;
   const updateTagFilterView = () => {
     const tags = selectedVault ? tree.tagFilter(selectedVault) : [];
-    const label = selectedVault ? tree.vaultLabel(selectedVault) : undefined;
+    const label = selectedVault ? tree.vaultFolderLabel(selectedVault) : undefined;
+    const vaultView = treeViews.get('Vaults');
+    if (vaultView)
+      vaultView.description = `Sort: ${{ discovery: 'Discovery Time', name: 'Name', path: 'Path' }[sortMode]}`;
     for (const section of ['Fleeting', 'Notes', 'References'] as const) {
       const view = treeViews.get(section);
       if (view)
         view.description =
-          section === 'Notes' && tags.length ? `${label} · Tags: ${tags.join(', ')}` : label;
+          [
+            label,
+            `Sort: ${noteSortLabels[tree.noteSortMode(section)]}`,
+            section === 'Notes' && tags.length ? `Tags: ${tags.join(', ')}` : undefined,
+          ]
+            .filter(Boolean)
+            .join(' · ') || undefined;
     }
     if (hasTagFilter !== Boolean(tags.length)) {
       hasTagFilter = Boolean(tags.length);
@@ -297,6 +340,9 @@ export async function activate(
       .executeCommand('setContext', 'stemlink.hasVault', vaults.size > 0)
       .then(undefined, reportError);
     void vscode.commands
+      .executeCommand('setContext', 'stemlink.multipleVaults', vaults.size > 1)
+      .then(undefined, reportError);
+    void vscode.commands
       .executeCommand('setContext', 'stemlink.discoveryFailed', discoveryFailed)
       .then(undefined, reportError);
     if (vaultView) {
@@ -351,7 +397,7 @@ export async function activate(
       await context.workspaceState.update(selectionKey, vault?.paths.root.toString());
       updateTreeViewMessages();
       if (vault) warmIndex(vault);
-      tree.refresh();
+      tree.syncVaults();
     }
     await syncVaultSelection();
   };
@@ -387,6 +433,7 @@ export async function activate(
         onError(error);
       }
     }
+    for (const root of closedVaultRoots) descriptors.delete(root);
     for (const [key, vault] of vaults) {
       const descriptor = descriptors.get(key);
       if (!descriptor || !sameUri(descriptor.folder.uri, vault.folder.uri)) {
@@ -408,7 +455,7 @@ export async function activate(
     const wanted = [preferred?.toString(), selectedVault?.paths.root.toString(), saved].find(
       (root) => root !== undefined && vaults.has(root),
     );
-    selectedVault = (wanted ? vaults.get(wanted) : undefined) ?? allVaults()[0];
+    selectedVault = (wanted ? vaults.get(wanted) : undefined) ?? (await tree.orderedVaults())[0];
     if (saved !== selectedVault?.paths.root.toString()) {
       await context.workspaceState.update(selectionKey, selectedVault?.paths.root.toString());
     }
@@ -530,6 +577,67 @@ export async function activate(
     await selectVault(vault);
   });
 
+  for (const [id, mode] of [
+    ['stemlink.sortVaultsByDiscoveryTime', 'discovery'],
+    ['stemlink.sortVaultsByName', 'name'],
+    ['stemlink.sortVaultsByPath', 'path'],
+  ] as const) {
+    command(id, async () => {
+      await context.workspaceState.update(sortModeKey, mode);
+      sortMode = mode;
+      tree.setSortMode(mode);
+      updateTagFilterView();
+    });
+  }
+  const noteSortCommands = [
+    ['Filename', 'filename'],
+    ['Title', 'title'],
+    ['Newest', 'newest'],
+    ['Oldest', 'oldest'],
+  ] as const satisfies readonly (readonly [string, NoteSortMode])[];
+  command('stemlink.notes.selectDisplayMode', async () => {
+    const modes: NoteDisplayMode[] = ['filename', 'title', 'date', 'tags'];
+    const selected = await vscode.window.showQuickPick(
+      modes.map((mode) => ({
+        label: noteDisplayLabels[mode],
+        description: mode === tree.noteDisplayMode() ? 'Current' : undefined,
+        mode,
+      })),
+      { title: 'Permanent note display' },
+    );
+    if (!selected) return;
+    await context.workspaceState.update('stemlink.notes.displayMode', selected.mode);
+    tree.setNoteDisplayMode(selected.mode);
+  });
+  for (const [section, id] of noteSortSections) {
+    for (const [suffix, mode] of noteSortCommands) {
+      command(`stemlink.${id}.sortBy${suffix}`, async () => {
+        await context.workspaceState.update(`stemlink.${id}.sortMode`, mode);
+        tree.setNoteSortMode(section, mode);
+        updateTagFilterView();
+      });
+    }
+  }
+
+  const vaultFromItem = (item: Item | undefined): Vault => {
+    if (item?.kind !== 'vault' || !item.vault) throw new Error('Select a vault row first.');
+    if (vaults.get(item.vault.paths.root.toString()) !== item.vault)
+      throw new Error('The selected vault is no longer available.');
+    return item.vault;
+  };
+  command('stemlink.closeVault', async (item?: Item) => {
+    const vault = vaultFromItem(item);
+    closedVaultRoots.add(vault.paths.root.toString());
+    await queueDiscovery();
+  });
+  command('stemlink.closeOtherVaults', async (item?: Item) => {
+    const retained = vaultFromItem(item);
+    for (const vault of allVaults()) {
+      if (vault !== retained) closedVaultRoots.add(vault.paths.root.toString());
+    }
+    await queueDiscovery(retained.paths.root);
+  });
+
   command('stemlink.openAt', async (uri: vscode.Uri, offset?: number) => {
     const document = await vscode.workspace.openTextDocument(uri);
     const editor = await vscode.window.showTextDocument(document);
@@ -564,6 +672,14 @@ export async function activate(
     if (!(await document.save())) throw new Error(`Created ${marker.path} but could not save it.`);
   }
 
+  const initializeOpenedVault = async (root: vscode.Uri): Promise<boolean> => {
+    await queueDiscovery(root);
+    const vault = vaults.get(root.toString());
+    if (!vault) return false;
+    if (routerIndexesEnabled(vault.paths)) await routerIndexes.initialize(vault.paths);
+    if (agentInstructionsEnabled(vault.paths)) await agentInstructions.offer(vault.paths);
+    return true;
+  };
   command('stemlink.openVault', async () => {
     if (!vscode.workspace.isTrusted) throw new Error('Trust the workspace before opening a vault.');
     const roots = await vscode.window.showOpenDialog({
@@ -577,6 +693,14 @@ export async function activate(
     if (!root) return;
     if (!((await vscode.workspace.fs.stat(root)).type & vscode.FileType.Directory)) {
       throw new Error('Choose a vault folder.');
+    }
+    const folders = vscode.workspace.workspaceFolders ?? [];
+    const alreadyInWorkspace = folders.some(
+      (folder) => sameUri(root, folder.uri) || directChild(root, folder.uri),
+    );
+    if (closedVaultRoots.has(root.toString()) && alreadyInWorkspace) {
+      closedVaultRoots.delete(root.toString());
+      if (await initializeOpenedVault(root)) return;
     }
     const marker = await readVaultMarker(root);
     if (!marker) {
@@ -627,14 +751,9 @@ export async function activate(
       await writeMarker(root, inbox.label, notes.label, templates);
     }
     if (!vscode.workspace.isTrusted) throw new Error('Trust the workspace before opening a vault.');
-    const folders = vscode.workspace.workspaceFolders ?? [];
-    if (folders.some((folder) => sameUri(root, folder.uri) || directChild(root, folder.uri))) {
-      await queueDiscovery(root);
-      const vault = vaults.get(root.toString());
-      if (vault) {
-        if (routerIndexesEnabled(vault.paths)) await routerIndexes.initialize(vault.paths);
-        if (agentInstructionsEnabled(vault.paths)) await agentInstructions.offer(vault.paths);
-      }
+    closedVaultRoots.delete(root.toString());
+    if (alreadyInWorkspace) {
+      await initializeOpenedVault(root);
       return;
     }
     if (!folders.length) {
@@ -887,6 +1006,7 @@ export async function activate(
     } finally {
       configuring = false;
     }
+    closedVaultRoots.delete(rootUri.toString());
     await queueDiscovery(rootUri);
     const vault = vaults.get(rootUri.toString());
     if (vault && agentInstructionsEnabled(vault.paths)) await agentInstructions.offer(vault.paths);
@@ -940,10 +1060,16 @@ export async function activate(
     directory: vscode.Uri,
     title: string,
     text: string,
+    promotion?: { name?: string; inboxStems: ReadonlySet<string> },
   ): Promise<vscode.Uri> {
     const base = `${timestamp(new Date())}-${slug(title)}`;
-    for (let suffix = 1; ; suffix++) {
-      const uri = vscode.Uri.joinPath(directory, `${base}${suffix === 1 ? '' : `-${suffix}`}.md`);
+    for (let suffix = promotion?.name ? 0 : 1; ; suffix++) {
+      const name =
+        suffix === 0 && promotion?.name
+          ? promotion.name
+          : `${base}${suffix === 1 ? '' : `-${suffix}`}.md`;
+      if (suffix > 0 && promotion?.inboxStems.has(name.slice(0, -3))) continue;
+      const uri = vscode.Uri.joinPath(directory, name);
       try {
         await vscode.workspace.fs.stat(uri);
         continue;
@@ -1162,15 +1288,26 @@ export async function activate(
   });
 
   async function deleteCapture(item?: Item) {
-    const { uri, name, doc } = await captureSource(item);
+    const { uri, vault, name, doc } = await captureSource(item);
     if (doc.isDirty) throw new Error('Save or revert unsaved capture changes before deletion.');
     const version = doc.version;
     const originalBytes = Buffer.from(await vscode.workspace.fs.readFile(uri));
+    const stem = name.slice(0, -3);
+    const linkable = stemPattern.test(stem);
+    if (linkable) await vault.ensureNames();
+    const references =
+      linkable && !vault.target(stem) ? await tree.linkReferences(vault, stem) : undefined;
+    const count = references
+      ? references.notes.length +
+        references.inbox.filter((reference) => !sameUri(reference.note.uri, uri)).length
+      : 0;
     const choice = await vscode.window.showWarningMessage(
       `Delete capture "${name}"?`,
       {
         modal: true,
-        detail: 'The capture will be deleted from the inbox.',
+        detail: count
+          ? `Deleting this capture will break ${count} incoming ${count === 1 ? 'link' : 'links'}.`
+          : 'The capture will be deleted from the inbox.',
       },
       'Delete',
     );
@@ -1183,7 +1320,7 @@ export async function activate(
     deletion.deleteFile(uri);
     if (!(await vscode.workspace.applyEdit(deletion)))
       throw new Error('Capture could not be deleted.');
-    tree.refresh();
+    tree.reset(vault);
   }
   command('stemlink.discardCapture', async (item?: Item, selection?: Item[]) => {
     if (selection && selection.length > 1) throw new Error('Select one capture to delete.');
@@ -1244,6 +1381,7 @@ export async function activate(
     await captureSource(item);
     if (!allVaults().includes(vault) || vault.paths.notes.toString() !== destination)
       throw new Error("The capture's vault is no longer available.");
+    const inboxStems = new Set((await tree.inboxTargets(vault)).keys());
     const currentBytes = Buffer.from(await vscode.workspace.fs.readFile(uri));
     if (doc.version !== version || !currentBytes.equals(originalBytes))
       throw new Error('Capture changed during promotion; try again.');
@@ -1254,7 +1392,10 @@ export async function activate(
     if (doc.getText() !== snapshot)
       throw new Error('Capture changed while saving; promotion cancelled.');
     const text = promoteNote(snapshot, metadata.title, metadata.tags);
-    const target = await createFile(vault.paths.notes, metadata.title, text);
+    const target = await createFile(vault.paths.notes, metadata.title, text, {
+      name: stemPattern.test(name.slice(0, -3)) ? name : undefined,
+      inboxStems,
+    });
     batchTargets?.push(target);
     try {
       const currentBytes = Buffer.from(await vscode.workspace.fs.readFile(uri));
@@ -1269,7 +1410,7 @@ export async function activate(
       );
     }
     await vault.recordFile(target);
-    tree.refresh();
+    tree.reset(vault);
     if (!batchTargets) {
       await vscode.window.showTextDocument(target);
       explainFilteredCreation(vault, target);
@@ -1419,6 +1560,10 @@ export async function activate(
   });
 
   const selector: vscode.DocumentSelector = [{ language: 'markdown' }];
+  const loadLinkTargets = async (vault: Vault, stems: readonly string[]) => {
+    await vault.ensureNames();
+    if (stems.some((stem) => !vault.target(stem))) await tree.inboxTargets(vault);
+  };
   const linkAt = (document: vscode.TextDocument, position: vscode.Position) => {
     const offset = document.offsetAt(position);
     return linksIn(document.getText()).find(
@@ -1430,9 +1575,14 @@ export async function activate(
       async provideDocumentLinks(document) {
         const vault = vaultFor(document.uri);
         if (!vault) return [];
-        await vault.ensureNames();
-        return linksIn(document.getText()).flatMap((link) => {
-          const target = link.valid ? vault.target(link.stem) : undefined;
+        const links = linksIn(document.getText()).filter((link) => link.valid);
+        if (!links.length) return [];
+        await loadLinkTargets(
+          vault,
+          links.map((link) => link.stem),
+        );
+        return links.flatMap((link) => {
+          const target = tree.linkTarget(vault, link.stem)?.target;
           return target
             ? [
                 new vscode.DocumentLink(
@@ -1451,8 +1601,8 @@ export async function activate(
         const vault = vaultFor(document.uri);
         const link = linkAt(document, position);
         if (!vault || !link) return undefined;
-        await vault.ensureNames();
-        const target = vault.target(link.stem);
+        await loadLinkTargets(vault, [link.stem]);
+        const target = tree.linkTarget(vault, link.stem)?.target;
         return target ? new vscode.Location(target.uri, new vscode.Position(0, 0)) : undefined;
       },
     }),
@@ -1462,17 +1612,23 @@ export async function activate(
       async provideReferences(document, position) {
         const vault = vaultFor(document.uri);
         if (!vault) return [];
-        await vault.ensure();
         const link = linkAt(document, position);
-        if (!link && !directChild(document.uri, vault.paths.notes)) return [];
+        if (
+          !link &&
+          !directChild(document.uri, vault.paths.notes) &&
+          !directChild(document.uri, vault.paths.inbox)
+        )
+          return [];
         const name = document.uri.path.slice(document.uri.path.lastIndexOf('/') + 1);
+        if (!link && (!name.endsWith('.md') || isExcludedNoteFile(name))) return [];
         const stem = link?.stem ?? (name.endsWith('.md') ? name.slice(0, -3) : '');
-        return vault.references(stem).map((ref) => {
-          const prefix = ref.note.text.slice(0, ref.link.start);
-          const line = prefix.split('\n').length - 1;
-          const character = ref.link.start - (prefix.lastIndexOf('\n') + 1);
-          return new vscode.Location(ref.note.uri, new vscode.Position(line, character));
-        });
+        await loadLinkTargets(vault, [stem]);
+        const target = tree.linkTarget(vault, stem)?.target;
+        if (!target || (!link && !sameUri(document.uri, target.uri))) return [];
+        const refs = await tree.linkReferences(vault, stem);
+        return [...refs.notes, ...refs.inbox].map(
+          (ref) => new vscode.Location(ref.note.uri, textPosition(ref.note.text, ref.link.start)),
+        );
       },
     }),
   );
@@ -1488,14 +1644,25 @@ export async function activate(
           const vault = vaultFor(document.uri);
           if (!vault) return [];
           await vault.ensureNames();
+          const inbox = await tree.inboxTargets(vault);
+          const targets = [
+            ...vault.allTargets.map((note) => ({ note, isInbox: false })),
+            ...[...inbox.values()]
+              .filter((note) => !vault.target(note.stem))
+              .map((note) => ({ note, isInbox: true })),
+          ];
           const closes = line.slice(position.character).startsWith(']]');
-          return vault.allTargets
-            .filter((note) => !sameUri(note.uri, document.uri))
-            .map((note) => {
+          return targets
+            .filter(
+              ({ note, isInbox }) =>
+                !sameUri(note.uri, document.uri) && (!isInbox || stemPattern.test(note.stem)),
+            )
+            .map(({ note, isInbox }) => {
               const item = new vscode.CompletionItem(
                 note.stem,
                 vscode.CompletionItemKind.Reference,
               );
+              if (isInbox) item.detail = 'Inbox';
               item.insertText = `${note.stem}${closes ? '' : ']]'}`;
               item.range = new vscode.Range(
                 position.line,

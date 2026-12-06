@@ -1,8 +1,10 @@
 ---
-status: Accepted
+status: Superseded by ADR 075
 ---
 
 # ADR 038: Vault row icon
+
+[ADR 075](adr-075-vault-order-and-close-actions.md) replaces this icon decision with selected and unselected folder icons.
 
 ## Context
 

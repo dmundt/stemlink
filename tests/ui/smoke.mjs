@@ -9,6 +9,12 @@ export async function prepareWorkspace(workspace) {
     join(vault, '.stemlink.json'),
     JSON.stringify({ version: 1, inbox: 'inbox', notes: 'permanent' }),
   );
+  await mkdir(join(workspace, 'inbox'), { recursive: true });
+  await mkdir(join(workspace, 'permanent'), { recursive: true });
+  await writeFile(
+    join(workspace, '.stemlink.json'),
+    JSON.stringify({ version: 1, inbox: 'inbox', notes: 'permanent' }),
+  );
   await writeFile(
     join(vault, 'permanent', '202601011200-ui-fixture.md'),
     '---\ntitle: UI Fixture Note\ntags: []\n---\n\nFixture note.\n',
@@ -78,7 +84,31 @@ export async function exerciseWorkbench(page, within) {
       { cause: error },
     );
   }
+  const vaults = page.getByRole('tree', { name: 'Vaults' });
+  const rows = vaults.getByRole('treeitem');
+  const notesLabel = page.getByText('notes', { exact: true });
+  const notesVault = rows.filter({ has: notesLabel });
+  const rootVault = rows.filter({ hasNot: notesLabel });
+  const firstVault = (name) =>
+    within(
+      vaults.getByRole('treeitem').first().filter({ hasText: name }).waitFor({ timeout: 10_000 }),
+      15_000,
+      `Waiting for ${name} to sort first`,
+    );
+  const sortDescription = (name) =>
+    page.getByText(`Sort: ${name}`, { exact: true }).waitFor({ timeout: 10_000 });
+  await firstVault(/^workspace/);
+  await sortDescription('Discovery Time');
+  await within(notesVault.click({ timeout: 10_000 }), 15_000, 'Selecting the notes vault');
+  await notesVault.and(page.locator('[aria-selected="true"]')).waitFor({ timeout: 10_000 });
+  await notesVault
+    .locator('.custom-view-tree-node-item-icon.codicon-briefcase')
+    .waitFor({ timeout: 10_000 });
+  await rootVault
+    .locator('.custom-view-tree-node-item-icon.codicon-briefcase')
+    .waitFor({ timeout: 10_000 });
   const note = page.getByRole('treeitem', { name: '202601011200-ui-fixture.md' });
+  await note.locator('.custom-view-tree-node-item-icon.codicon-note').waitFor({ timeout: 10_000 });
   await within(note.waitFor({ timeout: 30_000 }), 45_000, 'Finding the fixture note');
   await within(note.click(), 45_000, 'Opening the fixture note');
   await within(

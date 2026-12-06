@@ -1,8 +1,10 @@
 ---
-status: Accepted
+status: Superseded in part by ADR 075
 ---
 
 # ADR 031: Native vault selection
+
+[ADR 075](adr-075-vault-order-and-close-actions.md) supplements native selection with a filled icon for the active vault.
 
 ## Context
 

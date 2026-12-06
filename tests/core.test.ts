@@ -14,12 +14,14 @@ import {
 } from './coreScenarios';
 import {
   auditNotes,
+  filenameDate,
   frontMatter,
   isRouterIndex,
   isVaultInstructionFile,
   linksIn,
   makeNote,
   metadataProblem,
+  noteDescription,
   noteTags,
   isReservedFolderName,
   promoteNote,
@@ -30,6 +32,25 @@ import {
   slug,
   timestamp,
 } from '../src/core/documents';
+
+test('filename dates reject invalid calendar and clock fields', () => {
+  assert.equal(filenameDate('202402292359-leap.md')?.toISOString(), '2024-02-29T23:59:00.000Z');
+  for (const name of [
+    '202302292359-invalid.md',
+    '202413011200-invalid.md',
+    '202401012460-invalid.md',
+    '202401010060-invalid.md',
+    '000001010000-invalid.md',
+    'undated.md',
+  ])
+    assert.equal(filenameDate(name), undefined, name);
+});
+
+test('note descriptions require valid text front matter', () => {
+  assert.equal(noteDescription('---\ndescription: "Useful text"\n---\n'), 'Useful text');
+  for (const text of ['Body', '---\ndescription: [one, two]\n---\n', '---\ndescription: [\n---\n'])
+    assert.equal(noteDescription(text), undefined);
+});
 
 test('portable creation rejects Windows device basenames including extensions', () => {
   for (const name of [

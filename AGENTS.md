@@ -30,6 +30,7 @@ Run `npm ci` to install Git hooks. Pre-commit formats staged files and lints sta
 - Follow VS Code extension best practices and use the provided VS Code APIs.
 - Use runtime built-ins and existing runtime dependencies only; do not add runtime libraries. `@vscode/vsce` is permitted as a development-only packaging tool. Update manifest and lockfile together when dependencies change.
 - Keep the extension minimal, boring, simple, functional, and native. Every visible element must serve a requirement or usability need.
+- Find VS Code icons in the [Codicon catalog](https://microsoft.github.io/vscode-codicons/dist/codicon.html).
 - Do not add extension-owned network or provider calls, telemetry, databases, or shell execution.
 - Require Workspace Trust for workspace mutations, generation, and preview.
 - Write concise, factual Markdown without filler or hype. Preserve required user-supplied content and third-party or legal notices.
@@ -38,6 +39,12 @@ Run `npm ci` to install Git hooks. Pre-commit formats staged files and lints sta
 - Before 1.0.0, treat releases as public betas. Document breaking format or metadata changes and assess migration and compatibility for existing users.
 - Consult [the ADR index](docs/adr/INDEX.md) for relevant decisions. Add an ADR for each feature and keep the index current. Every ADR must start with YAML front matter containing its `status`. Do not contradict an accepted ADR; supersede it with a new ADR.
 - Comment only when clarification is needed.
+
+## Editorial references
+
+- Use [**The Chicago Manual of Style (CMOS)**](https://www.chicagomanualofstyle.org/) for comprehensive grammar, punctuation, citations, and editorial style.
+- Use the [**Microsoft Writing Style Guide**](https://learn.microsoft.com/en-us/style-guide/welcome/) for technical documentation and software wording: simple, conversational, and suitable for global English.
+- Use the [**Google Developer Documentation Style Guide**](https://developers.google.com/style) for user-focused technical documentation practices.
 
 ## GitHub issues
 

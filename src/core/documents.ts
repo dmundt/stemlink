@@ -210,6 +210,46 @@ export function frontMatter(
     : undefined;
 }
 
+export function noteTitle(text: string): string | undefined {
+  const matter = frontMatter(text);
+  if (!matter) return undefined;
+  const document = parseDocument(matter.yaml, { uniqueKeys: true });
+  if (document.errors.length || !isMap(document.contents)) return undefined;
+  const title = document.get('title');
+  return typeof title === 'string' ? title.trim() || undefined : undefined;
+}
+
+export function noteDescription(text: string): string | undefined {
+  const matter = frontMatter(text);
+  if (!matter) return undefined;
+  const document = parseDocument(matter.yaml, { uniqueKeys: true });
+  if (document.errors.length || !isMap(document.contents)) return undefined;
+  const description = document.get('description');
+  return typeof description === 'string' ? description.trim() || undefined : undefined;
+}
+
+export function filenameDate(name: string): Date | undefined {
+  if (!filenamePattern.test(name)) return undefined;
+  const year = Number(name.slice(0, 4));
+  const month = Number(name.slice(4, 6));
+  const day = Number(name.slice(6, 8));
+  const hour = Number(name.slice(8, 10));
+  const minute = Number(name.slice(10, 12));
+  if (year === 0) return undefined;
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  date.setUTCHours(hour, minute, 0, 0);
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day ||
+    date.getUTCHours() !== hour ||
+    date.getUTCMinutes() !== minute
+  )
+    return undefined;
+  return date;
+}
+
 export function metadataProblem(text: string): string | undefined {
   const matter = frontMatter(text);
   if (!matter) return 'Missing YAML front matter with title and tags.';

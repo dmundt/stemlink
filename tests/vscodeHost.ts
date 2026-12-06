@@ -34,6 +34,12 @@ import {
   vaultManual,
 } from './coreScenarios';
 
+function vaultIconName(item: Item): string {
+  const icon = item.iconPath;
+  assert.ok(icon instanceof vscode.ThemeIcon);
+  return icon.id;
+}
+
 async function within<T>(
   operation: PromiseLike<T>,
   milliseconds: number,
@@ -232,11 +238,17 @@ async function testVirtualVault(): Promise<void> {
       () => [vault, otherVault],
     );
     try {
-      assert.equal(labels.vaultLabel(vault), 'notes (virtual)');
-      assert.equal(labels.vaultLabel(otherVault), 'notes (Other)');
-      otherFolder.name = folder.name;
-      assert.notEqual(labels.vaultLabel(vault), labels.vaultLabel(otherVault));
-      assert.ok(labels.vaultLabel(otherVault).includes(otherFolder.uri.fsPath));
+      assert.equal(labels.vaultFolderLabel(vault), 'workspace');
+      assert.equal(labels.vaultFolderLabel(otherVault), 'other');
+      const peerRoot = vscode.Uri.parse('stemlink-test:/team/workspace/notes');
+      otherVault.selectPaths({
+        root: peerRoot,
+        inbox: vscode.Uri.joinPath(peerRoot, 'inbox'),
+        notes: vscode.Uri.joinPath(peerRoot, 'permanent'),
+        templates: vscode.Uri.joinPath(peerRoot, 'templates'),
+      });
+      assert.equal(labels.vaultFolderLabel(vault), 'workspace');
+      assert.equal(labels.vaultFolderLabel(otherVault), 'team/workspace');
     } finally {
       labels.dispose();
       otherVault.dispose();
@@ -270,7 +282,7 @@ async function testVirtualVault(): Promise<void> {
     } finally {
       detachedTree.dispose();
     }
-    assert.match(tree.message('References') ?? '', /Open a permanent note/);
+    assert.equal(tree.message('References'), 'Select a permanent note');
     assert.deepEqual(await tree.getChildren(new Item('References', 'References')), []);
     state = 'denied';
     await assert.rejects(() => vault.refresh(), /Cannot read notes/);
@@ -478,6 +490,125 @@ async function testVirtualVault(): Promise<void> {
   }
 }
 
+async function testVaultOrdering(): Promise<void> {
+  const creationTimes = new Map<string, number>();
+  const changes = new vscode.EventEmitter<vscode.FileChangeEvent[]>();
+  const provider: vscode.FileSystemProvider = {
+    onDidChangeFile: changes.event,
+    watch: () => new vscode.Disposable(() => {}),
+    stat: (uri) => {
+      const ctime = creationTimes.get(uri.path);
+      if (ctime === undefined) throw vscode.FileSystemError.FileNotFound();
+      return { type: vscode.FileType.Directory, ctime, mtime: ctime, size: 0 };
+    },
+    readDirectory: async () => [],
+    readFile: async () => {
+      throw vscode.FileSystemError.FileNotFound();
+    },
+    createDirectory: () => {
+      throw vscode.FileSystemError.NoPermissions();
+    },
+    writeFile: () => {
+      throw vscode.FileSystemError.NoPermissions();
+    },
+    delete: () => {
+      throw vscode.FileSystemError.NoPermissions();
+    },
+    rename: () => {
+      throw vscode.FileSystemError.NoPermissions();
+    },
+  };
+  const registration = vscode.workspace.registerFileSystemProvider('stemlink-order', provider, {
+    isReadonly: true,
+  });
+  const specs = [
+    { workspace: 'Zulu', root: 'archive', created: 100, path: 3 },
+    { workspace: 'Beta', root: 'notes', created: 10, path: 0 },
+    { workspace: 'Alpha', root: 'notes', created: 30, path: 2 },
+    { workspace: 'Alpha', root: 'notes', created: 20, path: 1 },
+  ];
+  const vaults = specs.map((spec, index) => {
+    const folderUri = vscode.Uri.parse(`stemlink-order:/${spec.path}`);
+    const folder = { uri: folderUri, name: spec.workspace, index };
+    const vault = new Vault(folder);
+    const root = vscode.Uri.joinPath(folderUri, spec.root);
+    creationTimes.set(root.path, spec.created);
+    vault.selectPaths({
+      root,
+      inbox: vscode.Uri.joinPath(root, 'inbox'),
+      notes: vscode.Uri.joinPath(root, 'permanent'),
+      templates: vscode.Uri.joinPath(root, 'templates'),
+    });
+    return vault;
+  });
+  let selected = vaults[2];
+  const tree = new VaultTree(
+    () => selected,
+    () => vaults,
+  );
+  try {
+    const rows = await tree.getChildren(new Item('Vaults', 'Vaults'));
+    assert.deepEqual(
+      rows.map((item) => item.vault?.paths.root.toString()),
+      [
+        'stemlink-order:/3/archive',
+        'stemlink-order:/0/notes',
+        'stemlink-order:/2/notes',
+        'stemlink-order:/1/notes',
+      ],
+      'default sort did not preserve discovery order',
+    );
+    assert.deepEqual(rows.map(vaultIconName), ['briefcase', 'briefcase', 'briefcase', 'briefcase']);
+    tree.setSortMode('name');
+    const byName = await tree.getChildren(new Item('Vaults', 'Vaults'));
+    assert.deepEqual(
+      byName.map((item) => item.vault?.paths.root.toString()),
+      [
+        'stemlink-order:/3/archive',
+        'stemlink-order:/1/notes',
+        'stemlink-order:/2/notes',
+        'stemlink-order:/0/notes',
+      ],
+      'name sort did not use workspace and creation-time tie-breaks',
+    );
+    tree.setSortMode('path');
+    const byPath = await tree.getChildren(new Item('Vaults', 'Vaults'));
+    assert.deepEqual(
+      byPath.map((item) => item.vault?.paths.root.toString()),
+      [
+        'stemlink-order:/0/notes',
+        'stemlink-order:/1/notes',
+        'stemlink-order:/2/notes',
+        'stemlink-order:/3/archive',
+      ],
+      'path sort did not sort full root paths',
+    );
+    tree.setSortMode('discovery');
+    selected = vaults[0];
+    const updated = await tree.getChildren(new Item('Vaults', 'Vaults'));
+    assert.deepEqual(
+      updated.map((item) => item.vault?.paths.root.toString()),
+      [
+        'stemlink-order:/3/archive',
+        'stemlink-order:/0/notes',
+        'stemlink-order:/2/notes',
+        'stemlink-order:/1/notes',
+      ],
+    );
+    assert.deepEqual(updated.map(vaultIconName), [
+      'briefcase',
+      'briefcase',
+      'briefcase',
+      'briefcase',
+    ]);
+  } finally {
+    tree.dispose();
+    vaults.forEach((vault) => vault.dispose());
+    registration.dispose();
+    changes.dispose();
+  }
+}
+
 async function testMockVaultFiles(extensionUri: vscode.Uri): Promise<void> {
   const root = vscode.Uri.parse('stemlink-mock:/vault');
   const inbox = vscode.Uri.joinPath(root, 'capture');
@@ -659,6 +790,144 @@ async function testMockVaultFiles(extensionUri: vscode.Uri): Promise<void> {
         deniedReadDirectory = undefined;
         router.sync([]);
         errorApi.showErrorMessage = originalError;
+      }
+    }
+
+    const sortFiles = [
+      [
+        '202601011200-zebra.md',
+        '---\ntitle: Zebra\ndescription: "[click](command:danger)"\ntags: [sort]\n---\n',
+      ],
+      ['202601021200-apple.md', '---\ntitle: Apple\ntags: [sort]\n---\n'],
+      ['undated.md', '---\ntitle: Mango\ntags: [other]\n---\n'],
+    ] as const;
+    for (const [name, text] of sortFiles) {
+      files.set(`${inbox.path}/${name}`, text);
+      files.set(`${notes.path}/${name}`, text);
+    }
+    const sortVault = new Vault({ uri: root, name: 'Sort fixture', index: 0 });
+    sortVault.selectPaths(paths);
+    const sortTree = new VaultTree(
+      () => sortVault,
+      () => [sortVault],
+    );
+    try {
+      const sorted = async (section: 'Fleeting' | 'Notes') =>
+        (await sortTree.getChildren(new Item(section, section)))
+          .map(({ label }) => label)
+          .filter((label) => sortFiles.some(([name]) => name === label));
+      const [older, newer, undated] = sortFiles.map(([name]) => name);
+      assert.deepEqual(await sorted('Fleeting'), [older, newer, undated]);
+      sortTree.setNoteSortMode('Fleeting', 'title');
+      assert.deepEqual(await sorted('Fleeting'), [newer, undated, older]);
+      assert.deepEqual(await sorted('Notes'), [older, newer, undated], 'sort leaked across views');
+      assert.equal(sortVault.indexState, 'pending', 'filename mode read the note index');
+      sortTree.setNoteSortMode('Notes', 'newest');
+      assert.deepEqual(await sorted('Notes'), [newer, older, undated]);
+      sortTree.setNoteSortMode('Notes', 'oldest');
+      assert.deepEqual(await sorted('Notes'), [older, newer, undated]);
+      sortTree.setNoteSortMode('Notes', 'title');
+      assert.deepEqual(await sorted('Notes'), [newer, undated, older]);
+      sortTree.setTagFilter(sortVault, ['sort']);
+      assert.deepEqual(await sorted('Notes'), [newer, older], 'title sort ignored active tags');
+      sortTree.setNoteDisplayMode('title');
+      let rendered = await sortTree.getChildren(new Item('Notes', 'Notes'));
+      assert.deepEqual(
+        rendered.map((item) => item.label),
+        ['Apple', 'Zebra'],
+      );
+      assert.equal(rendered[1].resourceUri?.path, `${notes.path}/${older}`);
+      sortTree.setNoteDisplayMode('date');
+      rendered = await sortTree.getChildren(new Item('Notes', 'Notes'));
+      assert.equal(
+        rendered[1].description,
+        `· ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(
+          new Date('2026-01-01T12:00:00Z'),
+        )}`,
+      );
+      sortTree.setNoteDisplayMode('tags');
+      rendered = await sortTree.getChildren(new Item('Notes', 'Notes'));
+      assert.equal(rendered[1].description, '#sort');
+      const cancellation = new vscode.CancellationTokenSource();
+      try {
+        const row = rendered[1];
+        assert.equal(row.tooltip, undefined);
+        const section = new VaultTreeSection(sortTree, 'Notes');
+        let resolved: Item;
+        try {
+          resolved = await section.resolveTreeItem(row, row, cancellation.token);
+        } finally {
+          section.dispose();
+        }
+        assert.ok(resolved.tooltip instanceof vscode.MarkdownString);
+        assert.deepEqual(
+          [...resolved.tooltip.value.matchAll(/\*\*([^*]+):\*\*/g)].map((match) => match[1]),
+          ['Title', 'Description', 'Tags', 'Date', 'Filename'],
+        );
+        assert.ok(resolved.tooltip.value.includes('Zebra'));
+        assert.ok(resolved.tooltip.value.includes('command:danger'));
+        assert.ok(resolved.tooltip.value.includes('\\[click\\]'));
+        assert.equal(resolved.tooltip.isTrusted, undefined);
+      } finally {
+        cancellation.dispose();
+      }
+      sortTree.setTagFilter(sortVault, []);
+      sortTree.setNoteDisplayMode('date');
+      rendered = await sortTree.getChildren(new Item('Notes', 'Notes'));
+      assert.equal(rendered.find((item) => item.label === 'Mango')?.description, undefined);
+      sortTree.setNoteSortMode('Notes', 'filename');
+      sortTree.setNoteDisplayMode('title');
+      const ensure = sortVault.ensure;
+      let releaseIndex: (() => void) | undefined;
+      sortVault.ensure = () =>
+        new Promise<void>((resolve) => {
+          releaseIndex = resolve;
+        });
+      try {
+        const pending = sortTree.getChildren(new Item('Notes', 'Notes'));
+        assert.ok(releaseIndex);
+        sortTree.setNoteDisplayMode('filename');
+        releaseIndex();
+        const refreshed = await pending;
+        assert.ok(refreshed.some((item) => item.label === older));
+        assert.ok(!refreshed.some((item) => item.label === 'Zebra'));
+      } finally {
+        sortVault.ensure = ensure;
+      }
+      const duplicates = ['202601031200-duplicate-a.md', '202601041200-duplicate-b.md'];
+      files.set(`${notes.path}/${duplicates[0]}`, '---\ntitle: Duplicate\ntags: [ok]\n---\n');
+      files.set(`${notes.path}/${duplicates[1]}`, '---\ntitle: Duplicate\ntags: invalid\n---\n');
+      try {
+        await sortVault.refresh();
+        sortTree.setNoteDisplayMode('title');
+        const sameTitle = (await sortTree.getChildren(new Item('Notes', 'Notes'))).filter(
+          (item) => item.label === 'Duplicate',
+        );
+        assert.equal(sameTitle.length, 2);
+        assert.notEqual(sameTitle[0].id, sameTitle[1].id);
+        assert.notEqual(sameTitle[0].resourceUri?.toString(), sameTitle[1].resourceUri?.toString());
+        sortTree.setNoteDisplayMode('filename');
+        const filenames = await sortTree.getChildren(new Item('Notes', 'Notes'));
+        for (const item of sameTitle)
+          assert.equal(
+            filenames.find((candidate) => candidate.uri?.toString() === item.uri?.toString())?.id,
+            item.id,
+          );
+        sortTree.setNoteDisplayMode('tags');
+        const tagged = await sortTree.getChildren(new Item('Notes', 'Notes'));
+        assert.equal(
+          tagged.find((item) => item.uri?.path.endsWith(duplicates[1]))?.description,
+          undefined,
+        );
+      } finally {
+        for (const name of duplicates) files.delete(`${notes.path}/${name}`);
+      }
+    } finally {
+      sortTree.dispose();
+      sortVault.dispose();
+      for (const [name] of sortFiles) {
+        files.delete(`${inbox.path}/${name}`);
+        files.delete(`${notes.path}/${name}`);
       }
     }
 
@@ -853,9 +1122,15 @@ async function testMockVaultFiles(extensionUri: vscode.Uri): Promise<void> {
       const sourceStem = '202601021231-source';
       const target = vscode.Uri.joinPath(notes, `${targetStem}.md`);
       const source = vscode.Uri.joinPath(notes, `${sourceStem}.md`);
+      const captureStem = '202601021229-capture';
+      const capture = vscode.Uri.joinPath(inbox, `${captureStem}.md`);
+      const laterCaptureStem = '202601021233-later-capture';
+      const laterCapture = vscode.Uri.joinPath(inbox, `${laterCaptureStem}.md`);
       const sourceText = `First\t [[${targetStem}]]\r\n第二  [[${targetStem}]] ${'word '.repeat(30)}\r\n`;
       files.set(source.path, sourceText);
-      const targetText = `[[${sourceStem}]]\nMissing [[202601021232-missing]].\n`;
+      files.set(capture.path, `[[${targetStem}]]\n`);
+      files.set(laterCapture.path, `[[${targetStem}]]\n`);
+      const targetText = `[[${sourceStem}]] [[${captureStem}]] [[${laterCaptureStem}]]\nMissing [[202601021232-missing]].\n`;
       files.set(target.path, targetText);
       const vault = new Vault({ uri: root, name: 'Synthetic vault', index: 0 });
       vault.selectPaths(paths);
@@ -866,7 +1141,12 @@ async function testMockVaultFiles(extensionUri: vscode.Uri): Promise<void> {
       try {
         await vault.ensure();
         await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(target));
-        const inbound = await tree.getChildren(new Item('Inbound', 'Inbound'));
+        const inboundGroups = await tree.getChildren(new Item('Inbound', 'Inbound'));
+        assert.deepEqual(
+          inboundGroups.map((item) => item.referenceFolder),
+          ['inbox', 'notes'],
+        );
+        const inbound = await tree.getChildren(inboundGroups[1]);
         assert.equal(inbound.length, 2);
         assert.equal(inbound[0].description, `1: First [[${targetStem}]]`);
         assert.equal(typeof inbound[1].description, 'string');
@@ -877,14 +1157,29 @@ async function testMockVaultFiles(extensionUri: vscode.Uri): Promise<void> {
           assert.equal(item.command?.arguments?.[0]?.toString(), source.toString());
           assert.equal(item.command?.arguments?.[1], offset);
         }
-        const outbound = await tree.getChildren(new Item('Outbound', 'Outbound'));
+        const outboundGroups = await tree.getChildren(new Item('Outbound', 'Outbound'));
+        assert.deepEqual(
+          outboundGroups.map((item) => item.referenceFolder),
+          ['inbox', 'notes', undefined],
+        );
+        const outbound = await tree.getChildren(outboundGroups[1]);
         assert.equal(outbound[0].command?.arguments?.[0]?.toString(), source.toString());
         assert.equal(outbound[0].command?.arguments?.[1], undefined);
-        assert.equal(outbound[1].description, 'Missing');
+        tree.setNoteSortMode('References', 'newest');
+        assert.deepEqual(
+          (await tree.getChildren(inboundGroups[0])).map((item) => item.uri?.toString()),
+          [laterCapture.toString(), capture.toString()],
+        );
+        assert.deepEqual(
+          (await tree.getChildren(outboundGroups[0])).map((item) => item.uri?.toString()),
+          [laterCapture.toString(), capture.toString()],
+        );
+        const missing = outboundGroups[2];
+        assert.equal(missing.description, 'Missing');
         const missingOffset = targetText.lastIndexOf('[[');
-        assert.equal(outbound[1].command?.arguments?.[0]?.toString(), target.toString());
-        assert.equal(outbound[1].command?.arguments?.[1], missingOffset);
-        const command = outbound[1].command;
+        assert.equal(missing.command?.arguments?.[0]?.toString(), target.toString());
+        assert.equal(missing.command?.arguments?.[1], missingOffset);
+        const command = missing.command;
         assert.ok(command);
         await vscode.commands.executeCommand(command.command, ...(command.arguments ?? []));
         const editor = vscode.window.activeTextEditor;
@@ -1401,7 +1696,10 @@ async function testCaptureActions(
   inbox: vscode.Uri,
   notes: vscode.Uri,
 ): Promise<void> {
-  const uri = vscode.Uri.joinPath(inbox, 'context-actions.md');
+  const captureStem = '202601041200-context-actions';
+  const uri = vscode.Uri.joinPath(inbox, `${captureStem}.md`);
+  const sourceStem = '202601041201-context-source';
+  const source = vscode.Uri.joinPath(notes, `${sourceStem}.md`);
   const api = vscode.window as {
     showInputBox: typeof vscode.window.showInputBox;
     showWarningMessage: typeof vscode.window.showWarningMessage;
@@ -1418,9 +1716,10 @@ async function testCaptureActions(
   const prompts: vscode.InputBoxOptions[] = [];
   const errors: string[] = [];
   let choice: string | undefined;
+  let deletionDetail: string | undefined;
   let duringPrompt: (() => Promise<void>) | undefined;
   let duringConfirmation: (() => Promise<void>) | undefined;
-  const body = '\nCapture body with [[202601011200-note-1]].\n';
+  const body = `\nCapture body with [[${sourceStem}]].\n`;
   const text = `---\ncustom: kept\ntitle: Existing title\ntags: [idea]\n---\n${body}`;
   const targets: vscode.Uri[] = [];
   const read = async () =>
@@ -1463,6 +1762,7 @@ async function testCaptureActions(
     apply: async (_target, _thisArg, args: unknown[]) => {
       assert.ok(String(args[0]).includes('context-actions.md'));
       assert.equal((args[1] as vscode.MessageOptions).modal, true);
+      deletionDetail = (args[1] as vscode.MessageOptions).detail;
       assert.equal(args[2], 'Delete');
       await duringConfirmation?.();
       return choice;
@@ -1525,6 +1825,52 @@ async function testCaptureActions(
     await expectError('stemlink.editCaptureMetadata', 'changed');
     assert.ok((await read()).endsWith('Concurrent edit\n'));
 
+    const sourceText = `\n[[${captureStem}]]\n\n[[${captureStem.slice(0, -1)}`;
+    await vscode.workspace.fs.writeFile(source, Buffer.from(sourceText));
+    targets.push(source);
+    await write(text);
+    await vscode.commands.executeCommand('stemlink.refresh');
+    const sourceDoc = await vscode.workspace.openTextDocument(source);
+    const wikiPosition = new vscode.Position(1, 3);
+    const definition = () =>
+      vscode.commands.executeCommand<vscode.Location[]>(
+        'vscode.executeDefinitionProvider',
+        source,
+        wikiPosition,
+      );
+    assert.ok((await definition())?.some(({ uri: target }) => sameUri(target, uri)));
+    const captureLinks = await vscode.commands.executeCommand<vscode.DocumentLink[]>(
+      'vscode.executeLinkProvider',
+      uri,
+    );
+    assert.ok(captureLinks?.some(({ target }) => target && sameUri(target, source)));
+    const completion = await vscode.commands.executeCommand<vscode.CompletionList>(
+      'vscode.executeCompletionItemProvider',
+      source,
+      sourceDoc.positionAt(sourceText.length),
+      '[',
+    );
+    assert.ok(
+      completion?.items.some((item) => item.label === captureStem && item.detail === 'Inbox'),
+    );
+    const refs = await vscode.commands.executeCommand<vscode.Location[]>(
+      'vscode.executeReferenceProvider',
+      uri,
+      new vscode.Position(0, 0),
+    );
+    assert.ok(refs?.some(({ uri: from }) => sameUri(from, source)));
+    const preview = await vscode.commands.executeCommand<string>('markdown.api.render', {
+      uri: source,
+      version: -1,
+      getText: () => `[[${captureStem}]]`,
+    });
+    assert.ok(
+      preview?.includes(`data-href="./../${inbox.path.split('/').at(-1)}/${captureStem}.md"`),
+    );
+    choice = undefined;
+    await vscode.commands.executeCommand('stemlink.discardCapture', { uri });
+    assert.match(deletionDetail ?? '', /break 1 incoming link\b/);
+
     for (const [source, queued, expectedPrompts] of [
       [text, [], 0],
       [text.replace('[idea]', "['idea,with-comma']"), [], 0],
@@ -1542,6 +1888,12 @@ async function testCaptureActions(
         `promotion used wrong vault: ${errors.join('; ')}`,
       );
       targets.push(target);
+      const originalTarget = vscode.Uri.joinPath(notes, `${captureStem}.md`);
+      assert.equal(sameUri(target, originalTarget), targets.length === 2);
+      assert.ok(
+        (await definition())?.some(({ uri: resolved }) => sameUri(resolved, originalTarget)),
+      );
+      assert.equal(sourceDoc.getText(), sourceText);
       const promoted = Buffer.from(await vscode.workspace.fs.readFile(target))
         .toString('utf8')
         .replace(/\r\n/g, '\n');
@@ -1578,6 +1930,7 @@ async function testCaptureActions(
       choice = cancelled;
       await vscode.commands.executeCommand('stemlink.discardCapture', { uri });
       assert.equal(await read(), text);
+      assert.equal(deletionDetail, 'The capture will be deleted from the inbox.');
     }
     const edit = new vscode.WorkspaceEdit();
     edit.insert(uri, new vscode.Position(0, 0), 'Unsaved\n');
@@ -2172,10 +2525,58 @@ async function testNoteTagFiltering(
       );
     await vscode.commands.executeCommand('stemlink.selectVault', paths.root);
     scopeDescription = view.description;
-    assert.ok(scopeDescription?.includes(String(item.label)), 'view omitted selected vault');
-    for (const id of ['stemlink.fleeting', 'stemlink.references'])
-      assert.equal(views.get(id)?.description, scopeDescription);
+    assert.ok(scopeDescription);
+    assert.equal(scopeDescription, `${item.description} · Sort: Filename`);
+    const fleeting = views.get('stemlink.fleeting');
+    assert.ok(fleeting);
+    assert.equal(fleeting.description, scopeDescription);
+    assert.equal(views.get('stemlink.references')?.description, scopeDescription);
+    await vscode.commands.executeCommand('stemlink.references.sortByNewest');
+    assert.equal(
+      views.get('stemlink.references')?.description,
+      `${item.description} · Sort: Newest First`,
+    );
+    assert.equal(view.description, scopeDescription);
+    await vscode.commands.executeCommand('stemlink.references.sortByFilename');
+    await vscode.commands.executeCommand('stemlink.fleeting.sortByTitle');
+    assert.equal(fleeting.description, `${item.description} · Sort: Title`);
+    assert.equal(view.description, scopeDescription);
+    await vscode.commands.executeCommand('stemlink.notes.sortByNewest');
+    assert.equal(view.description, `${item.description} · Sort: Newest First`);
+    assert.equal(fleeting.description, `${item.description} · Sort: Title`);
+    await vscode.commands.executeCommand('stemlink.fleeting.sortByFilename');
+    await vscode.commands.executeCommand('stemlink.notes.sortByFilename');
     await vault.refresh();
+    const quickPickApi = vscode.window as { showQuickPick: typeof vscode.window.showQuickPick };
+    const originalQuickPick = quickPickApi.showQuickPick;
+    let displayChoice = 'title';
+    const currentModes: string[] = [];
+    const dateLabels: string[] = [];
+    quickPickApi.showQuickPick = new Proxy(originalQuickPick, {
+      apply: (_target, _receiver, args: unknown[]) => {
+        const choices = args[0] as { mode: string; label: string; description?: string }[];
+        const current = choices.find((choice) => choice.description === 'Current');
+        if (current) currentModes.push(current.mode);
+        const date = choices.find((choice) => choice.mode === 'date');
+        if (date) dateLabels.push(date.label);
+        return Promise.resolve(choices.find((choice) => choice.mode === displayChoice));
+      },
+    });
+    try {
+      await vscode.commands.executeCommand('stemlink.notes.selectDisplayMode');
+      const displayed = await rows();
+      assert.equal(displayed.find((row) => row.uri && sameUri(row.uri, first))?.label, 'First');
+      assert.equal(
+        displayed.find((row) => row.uri && sameUri(row.uri, second))?.label,
+        '202601021201-tag-filter-second.md',
+      );
+      displayChoice = 'filename';
+      await vscode.commands.executeCommand('stemlink.notes.selectDisplayMode');
+      assert.deepEqual(currentModes, ['filename', 'title']);
+      assert.deepEqual(dateLabels, ['Title + date', 'Title + date']);
+    } finally {
+      quickPickApi.showQuickPick = originalQuickPick;
+    }
     const snapshot = vault.get('202601021200-tag-filter-first');
     assert.ok(snapshot);
     const text = Object.getOwnPropertyDescriptor(snapshot, 'text');
@@ -2268,9 +2669,35 @@ async function testNoteTagFiltering(
     edit.replace(
       first,
       new vscode.Range(start, document.positionAt(document.getText().length)),
-      `---\ntags: [${gamma}]\n---\nUnsaved\n`,
+      `---\ntitle: Unsaved title\ndescription: Unsaved description\ntags: [${gamma}]\n---\nUnsaved\n`,
     );
     assert.ok(await vscode.workspace.applyEdit(edit));
+    const unsavedTree = new VaultTree(
+      () => vault,
+      () => [vault],
+    );
+    const cancellation = new vscode.CancellationTokenSource();
+    try {
+      unsavedTree.setNoteDisplayMode('title');
+      const unsavedRow = (await unsavedTree.getChildren(new Item('Notes', 'Notes'))).find(
+        (row) => row.uri && sameUri(row.uri, first),
+      );
+      assert.ok(unsavedRow);
+      assert.equal(unsavedRow.label, 'Unsaved title');
+      const resolved = await unsavedTree.resolveTreeItem(
+        unsavedRow,
+        unsavedRow,
+        cancellation.token,
+      );
+      assert.ok(resolved.tooltip instanceof vscode.MarkdownString);
+      assert.ok(
+        resolved.tooltip.value.includes('Unsaved&nbsp;description'),
+        `Unsaved description missing from tooltip: ${resolved.tooltip.value}`,
+      );
+    } finally {
+      cancellation.dispose();
+      unsavedTree.dispose();
+    }
     assert.equal((await rows()).length, 0, 'unsaved metadata did not update matching rows');
     await waitFor(() => view.title?.endsWith('(0)') === true, 'zero matching count did not update');
     const missing = await open();
@@ -2721,6 +3148,80 @@ async function testMultiRoot(
       vscode.workspace.getConfiguration('stemlink', folders[1].uri).get('root'),
       'second-vault',
     );
+    const vaultRows = (await provider.getChildren()) as Item[];
+    const closedRoot = vscode.Uri.joinPath(folders[0].uri, 'notes');
+    const closed = vaultRows.find(
+      (item) => item.vault && sameUri(item.vault.paths.root, closedRoot),
+    );
+    const retained = vaultRows.find((item) => item !== closed);
+    if (!retained?.vault || !closed?.vault)
+      throw new Error('close actions need multiple vault rows');
+    const retainedRoot = retained.vault.paths.root.toString();
+    const rootPaths = async (): Promise<string[]> =>
+      ((await provider.getChildren()) ?? []).map((item) => {
+        if (!item.vault) throw new Error('Vaults view returned a non-vault row');
+        return item.vault.paths.root.path;
+      });
+    const discoveryOrder = await rootPaths();
+    const nameOrder = [...discoveryOrder].sort((a, b) =>
+      a.slice(a.lastIndexOf('/') + 1).localeCompare(b.slice(b.lastIndexOf('/') + 1)),
+    );
+    await vscode.commands.executeCommand('stemlink.sortVaultsByName');
+    assert.equal(views.get('stemlink.vaults')?.description, 'Sort: Name');
+    assert.deepEqual(await rootPaths(), nameOrder, 'Sort by Name command did not update rows');
+    await vscode.commands.executeCommand('stemlink.refresh');
+    assert.deepEqual(await rootPaths(), nameOrder, 'Refresh discarded the selected sort mode');
+    const pathOrder = [...discoveryOrder].sort((a, b) => a.localeCompare(b));
+    await vscode.commands.executeCommand('stemlink.sortVaultsByPath');
+    assert.deepEqual(await rootPaths(), pathOrder, 'Sort by Path command did not update rows');
+    await vscode.commands.executeCommand('stemlink.sortVaultsByDiscoveryTime');
+    assert.deepEqual(
+      await rootPaths(),
+      discoveryOrder,
+      'Sort by Discovery Time command did not restore discovery order',
+    );
+    await assert.rejects(
+      async () => vscode.workspace.fs.stat(vscode.Uri.joinPath(closedRoot, '.stemlink.json')),
+      (error: unknown) => error instanceof vscode.FileSystemError && error.code === 'FileNotFound',
+      'markerless configured vault unexpectedly had a marker',
+    );
+    await vscode.commands.executeCommand('stemlink.closeOtherVaults', retained);
+    await waitFor(
+      () => views.get('stemlink.vaults')?.badge?.value === 1,
+      'Close Other Vaults did not close the other vaults',
+    );
+    assert.equal(
+      ((await provider.getChildren()) ?? []).length,
+      1,
+      'Close Other Vaults left another row visible',
+    );
+    await vscode.commands.executeCommand('stemlink.refresh');
+    assert.equal(
+      ((await provider.getChildren()) ?? []).length,
+      1,
+      'Refresh reopened a vault closed during this session',
+    );
+    api.showOpenDialog = async () => [closedRoot];
+    await vscode.commands.executeCommand('stemlink.openVault');
+    await waitFor(
+      () => views.get('stemlink.vaults')?.badge?.value === 2,
+      'Open Vault did not reopen a session-closed vault',
+    );
+    const reopened = ((await provider.getChildren()) ?? []).find(
+      (item) => item.vault?.paths.root.toString() === closedRoot.toString(),
+    );
+    if (!reopened?.vault) throw new Error('Open Vault did not restore the closed vault row');
+    await vscode.commands.executeCommand('stemlink.closeVault', reopened);
+    await waitFor(
+      () => views.get('stemlink.vaults')?.badge?.value === 1,
+      'Close Vault did not remove the requested vault',
+    );
+    await vscode.commands.executeCommand('stemlink.refresh');
+    assert.deepEqual(
+      ((await provider.getChildren()) ?? []).map((item) => item.vault?.paths.root.toString()),
+      [retainedRoot],
+      'closed vault returned after Refresh',
+    );
   } finally {
     api.showInputBox = originalInput;
     api.showWorkspaceFolderPick = originalPicker;
@@ -2840,12 +3341,17 @@ async function testDiscovery(folder: vscode.WorkspaceFolder): Promise<void> {
       ['existing-vault', 'other-vault'],
     );
     for (const item of vaultItems) {
-      assert.ok(
-        item.iconPath instanceof vscode.ThemeIcon && item.iconPath.id === 'archive',
-        'vault row lacks the native archive icon',
-      );
+      assert.equal(vaultIconName(item), 'briefcase', 'vault row did not use the native briefcase');
       assert.notEqual(item.description, 'Selected', 'vault row still has Selected text');
     }
+    active = otherVault;
+    const updatedVaultItems = await tree.getChildren(sections[0]);
+    assert.deepEqual(
+      updatedVaultItems.map(vaultIconName),
+      ['briefcase', 'briefcase'],
+      'changing selection replaced the native briefcase',
+    );
+    active = firstVault;
     assert.equal(vaultItems[1].command?.command, 'stemlink.selectVault');
     assert.equal(vaultItems[1].command?.title, 'Select vault');
     await firstVault.ensure();
@@ -4404,6 +4910,10 @@ async function testNativeVaultSelection(
   const rows = await provider.getChildren();
   const second = rows?.find((item) => item.vault?.paths.root.toString() === secondRoot.toString());
   assert.ok(second, 'second vault row missing');
+  let vaultRowsRefreshed = false;
+  const vaultRowsListener = provider.onDidChangeTreeData?.(() => {
+    vaultRowsRefreshed = true;
+  });
   let selectionChanged = false;
   const observedSelections: string[][] = [];
   const selectionListener = view.onDidChangeSelection((event) => {
@@ -4423,8 +4933,16 @@ async function testNativeVaultSelection(
           expected: secondRoot.toString(),
         })}`,
     );
+    await waitFor(() => vaultRowsRefreshed, 'selection did not invalidate rendered vault rows');
+    const updatedRows = (await provider.getChildren()) ?? [];
+    assert.ok(updatedRows.every((item) => vaultIconName(item) === 'briefcase'));
+    await waitFor(
+      () => view.selection[0]?.vault?.paths.root.toString() === secondRoot.toString(),
+      'repainting vault rows lost the native selection',
+    );
   } finally {
     selectionListener.dispose();
+    vaultRowsListener?.dispose();
   }
   await vscode.commands.executeCommand('stemlink.addFleetingNote');
   const capture = vscode.window.activeTextEditor?.document;
@@ -4839,6 +5357,28 @@ export async function run(): Promise<void> {
     commands.filter((entry) => vaultCommands.includes(entry.command)).map((entry) => entry.title),
     ['New fleeting note', 'New permanent note', 'Validate vault'],
   );
+  const closeCommands = ['stemlink.closeVault', 'stemlink.closeOtherVaults'];
+  assert.deepEqual(
+    commands.filter((entry) => closeCommands.includes(entry.command)).map((entry) => entry.title),
+    ['Close Vault', 'Close Other Vaults'],
+  );
+  assert.deepEqual(
+    closeCommands.map((command) => {
+      const menu = menus['view/item/context'].find((entry) => entry.command === command);
+      assert.ok(
+        menus.commandPalette.some((entry) => entry.command === command && entry.when === 'false'),
+      );
+      return [command, menu?.when, menu?.group];
+    }),
+    [
+      ['stemlink.closeVault', 'view == stemlink.vaults && viewItem == stemlink.vault', '9_close@1'],
+      [
+        'stemlink.closeOtherVaults',
+        'view == stemlink.vaults && viewItem == stemlink.vault && stemlink.multipleVaults',
+        '9_close@2',
+      ],
+    ],
+  );
   for (const command of vaultCommands) {
     assert.equal(commands.find((entry) => entry.command === command)?.icon, undefined);
     assert.deepEqual(
@@ -4937,19 +5477,37 @@ export async function run(): Promise<void> {
   );
   const settingsCommand = commands.find((command) => command.command === 'stemlink.openSettings');
   assert.equal(settingsCommand?.icon, '$(gear)');
+  const sortCommands = [
+    'stemlink.sortVaultsByDiscoveryTime',
+    'stemlink.sortVaultsByName',
+    'stemlink.sortVaultsByPath',
+  ];
+  assert.deepEqual(
+    commands
+      .filter((command) => sortCommands.includes(command.command))
+      .map((command) => command.title),
+    ['Sort by Discovery Time', 'Sort by Name', 'Sort by Path'],
+  );
   const titleMenus = extension.packageJSON.contributes.menus['view/title'] as {
     command: string;
     when: string;
     group: string;
   }[];
+  assert.deepEqual(
+    titleMenus
+      .filter((item) => item.command.startsWith('stemlink.sortVaultsBy'))
+      .map((item) => [item.command, item.when, item.group]),
+    sortCommands.map((id, index) => [id, 'view == stemlink.vaults', `sorting@${index + 1}`]),
+  );
   assert.ok(
-    titleMenus.some(
-      (item) =>
-        item.command === 'stemlink.openSettings' &&
-        item.when === 'view == stemlink.vaults' &&
-        item.group === 'settings@1',
+    sortCommands.every((command) =>
+      menus.commandPalette.some((item) => item.command === command && item.when === 'false'),
     ),
-    'settings action is not in the Vaults overflow menu',
+    'sort actions should remain in the Vaults view menu only',
+  );
+  assert.ok(
+    !titleMenus.some((item) => item.command === 'stemlink.openSettings'),
+    'Settings remains in the Vaults overflow menu',
   );
   for (const [key, value] of [
     ['stemlink.root', 'notes'],
@@ -5007,6 +5565,7 @@ export async function run(): Promise<void> {
     vaultManual();
     assert.ok(vaultProvider && notesProvider);
     await testVaultActions(views, vaultProvider);
+    await testMockVaultFiles(extension.extensionUri);
     await testNoteTagFiltering(views, vaultProvider, notesProvider);
     const commandApi = vscode.commands as { executeCommand: typeof vscode.commands.executeCommand };
     const originalExecuteCommand = commandApi.executeCommand;
@@ -5027,7 +5586,7 @@ export async function run(): Promise<void> {
       commandApi.executeCommand = originalExecuteCommand;
     }
     await testVirtualVault();
-    await testMockVaultFiles(extension.extensionUri);
+    await testVaultOrdering();
     await testRouterMappings(folder);
     const emptyTree = new VaultTree(
       () => undefined,
@@ -5350,15 +5909,21 @@ export async function run(): Promise<void> {
       'References view did not expose Inbound and Outbound sections',
     );
     const referenceSections = await tree.getChildren(sections[3]);
-    const outgoing = await tree.getChildren(referenceSections[1]);
+    const outboundGroups = await tree.getChildren(referenceSections[1]);
+    const permanentOutbound = outboundGroups.find((item) => item.referenceFolder === 'notes');
+    assert.ok(permanentOutbound);
+    const outgoing = await tree.getChildren(permanentOutbound);
     assert.ok(
       outgoing.some((item) => item.label === '202601011200-note-1'),
       'tree outgoing reference missing',
     );
-    const missing = outgoing.find((item) => item.label === '202601011200-missing');
+    const missing = outboundGroups.find((item) => item.label === '202601011200-missing');
     assert.ok(missing?.iconPath instanceof vscode.ThemeIcon && missing.iconPath.id === 'warning');
     assert.equal(missing.tooltip, 'No note found for 202601011200-missing.');
-    const incoming = await tree.getChildren(referenceSections[0]);
+    const inboundGroups = await tree.getChildren(referenceSections[0]);
+    const permanentInbound = inboundGroups.find((item) => item.referenceFolder === 'notes');
+    assert.ok(permanentInbound);
+    const incoming = await tree.getChildren(permanentInbound);
     const incomingName =
       process.env.STEMLINK_BENCHMARK === '1'
         ? '202601011200-note-9999.md'
@@ -5394,16 +5959,29 @@ export async function run(): Promise<void> {
           hiddenReferences.map((item) => item.label),
           ['Inbound', 'Outbound'],
         );
+        const hiddenInbound = await tree.getChildren(hiddenReferences[0]);
+        const hiddenOutbound = await tree.getChildren(hiddenReferences[1]);
+        const hiddenPermanentInbound = hiddenInbound.find(
+          (item) => item.referenceFolder === 'notes',
+        );
+        const hiddenPermanentOutbound = hiddenOutbound.find(
+          (item) => item.referenceFolder === 'notes',
+        );
+        assert.ok(hiddenPermanentInbound);
+        assert.ok(hiddenPermanentOutbound);
+        assert.equal(hiddenPermanentInbound.label, 'permanent');
+        assert.equal(hiddenPermanentOutbound.label, 'permanent');
         assert.deepEqual(
-          (await tree.getChildren(hiddenReferences[0])).map((item) => item.label),
+          (await tree.getChildren(hiddenPermanentInbound)).map((item) => item.label),
           incoming.map((item) => item.label),
           'hiding counts changed backlinks',
         );
         assert.deepEqual(
-          (await tree.getChildren(hiddenReferences[1])).map((item) => item.label),
+          (await tree.getChildren(hiddenPermanentOutbound)).map((item) => item.label),
           outgoing.map((item) => item.label),
           'hiding counts changed outgoing references',
         );
+        assert.ok(hiddenOutbound.some((item) => item.label === missing.label));
         await waitFor(
           () =>
             [

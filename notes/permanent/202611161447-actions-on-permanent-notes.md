@@ -24,3 +24,5 @@ Separate Delete from other actions. Do not add icons, inline buttons, toolbar ac
 - Deleting a note can break inbound wiki links. Warn about this before confirmation; do not silently rewrite references. Do not claim there are no backlinks while the index is pending or unavailable.
 - Refresh affected views and indexes after success. Report failures through existing error handling; avoid routine success notifications.
 - Keep filenames stable when editing metadata. Do not add promotion or inbox-specific actions to permanent notes.
+
+[[202611161423-actions-on-inbox-captures]]
